@@ -261,3 +261,10 @@ test('무작위 곡: 레이블이 다른 앨범은 버리고 맞는 곡을 고�
   assert.equal(r.track.id, 'good');
   assert.deepEqual(checked, ['bad', 'good']);
 });
+
+test('레이블 확인: 흔한 이름(Kent)은 모회사(Ace)가 저작권 줄에 있어야', async () => {
+  const { labelMatches } = await import('../src/dig.js');
+  assert.ok(labelMatches({ label: 'Kent', copyrights: [{ text: '℗ 2004 Ace Records Ltd' }] }, 'Kent', 'Ace'));
+  assert.ok(!labelMatches({ label: 'Kent', copyrights: [{ text: '℗ 2024 Kent' }] }, 'Kent', 'Ace'));
+  assert.ok(!labelMatches({ label: 'Young kentha', copyrights: [] }, 'Kent', 'Ace'));
+});

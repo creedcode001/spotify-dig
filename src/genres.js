@@ -38,3 +38,7 @@ export const LABEL_GROUPS = [
   ]],
 ];
 export const LABEL_PRESETS = LABEL_GROUPS.flatMap(([, , labels]) => labels);
+
+// 이름이 흔해서 레이블 칸만으로는 구분이 안 되는 레이블: 저작권 줄(또는 레이블 칸)에 모회사 이름이 있어야 인정한다.
+// 예: 'Kent'는 개인 아티스트도 레이블 이름으로 쓴다 → Ace Records의 Kent만 통과.
+export const LABEL_OWNERS = { Kent: 'Ace' };

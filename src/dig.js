@@ -224,9 +224,15 @@ const normLabel = (x) => String(x ?? '').toLowerCase()
   .replace(/\b(records?|recordings?|music|label|ltd|inc|llc|co|the)\b/g, ' ')
   .replace(/\s+/g, ' ')
   .trim();
-export function labelMatches(album, label) {
+// owner: 모회사 이름(예: Kent → Ace). 있으면 레이블 칸이나 저작권 줄에 그 이름도 있어야 한다.
+export function labelMatches(album, label, owner) {
   const want = normLabel(label);
   if (!want) return true;
-  if (normLabel(album?.label) === want) return true;
-  return (album?.copyrights ?? []).some((c) => ` ${normLabel(labelFromCopyright(c.text))} `.includes(` ${want} `) && normLabel(labelFromCopyright(c.text)).split(' ').length <= want.split(' ').length + 1);
+  const sameLabel = normLabel(album?.label) === want || (album?.copyrights ?? []).some((c) => {
+    const l = normLabel(labelFromCopyright(c.text));
+    return ` ${l} `.includes(` ${want} `) && l.split(' ').length <= want.split(' ').length + 1;
+  });
+  if (!sameLabel || !owner) return sameLabel;
+  const o = normLabel(owner);
+  return [album?.label, ...(album?.copyrights ?? []).map((c) => c.text)].some((t) => ` ${normLabel(t)} `.includes(` ${o} `));
 }

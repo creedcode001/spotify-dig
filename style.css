@@ -151,4 +151,4 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .pl .hint:empty { display: none; }
 .rRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; margin-top: 6px; }
 .rRow .digAgain { margin: 0; }
-.rRow .plAdd { min-height: 52px; }
+.rRow .plAdd { min-height: 52px; white-space: nowrap; padding-inline: 8px; }

@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=24';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=24';
-import { findRandomTrack } from './generate.js?v=24';
-import * as sp from './spotify.js?v=24';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=25';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS } from './genres.js?v=25';
+import { findRandomTrack } from './generate.js?v=25';
+import * as sp from './spotify.js?v=25';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -572,8 +572,9 @@ let plBusy = false;
 function renderPlaylistButtons() {
   const ok = sp.canEditPlaylists();
   for (const b of document.querySelectorAll('.plAdd')) {
+    const short = b.closest('.remote'); // 플레이어 안 버튼은 좁아서 짧게
     b.disabled = plBusy;
-    b.textContent = plBusy ? '담는 중…' : !ok && sp.isLoggedIn() ? '재생목록 권한 받기' : current && (plAdded[plId] ?? []).includes(current.id) ? '담음 ✓' : '재생목록에 담기';
+    b.textContent = plBusy ? '담는 중…' : !ok && sp.isLoggedIn() ? (short ? '권한 받기' : '재생목록 권한 받기') : current && (plAdded[plId] ?? []).includes(current.id) ? '담음 ✓' : short ? '목록에 담기' : '재생목록에 담기';
   }
 }
 
@@ -777,10 +778,11 @@ async function verifyLabel(track, label) {
       albumLabelCache.set(id, await sp.getAlbum(id));
     } catch (err) {
       if (err.status === 401 || err.status === 403) throw err;
-      return true; // 확인이 안 되면 막지 않는다 (실패보다 나음)
+      return false; // 확인이 안 되면 엉뚱한 곡보다는 다른 후보를 고른다
     }
   }
-  return labelMatches(albumLabelCache.get(id), label);
+  const owner = LABEL_OWNERS[label] ?? LABEL_OWNERS[Object.keys(labelChecks).find((k) => labelChecks[k]?.use === label)];
+  return labelMatches(albumLabelCache.get(id), label, owner);
 }
 
 let digging = false;
