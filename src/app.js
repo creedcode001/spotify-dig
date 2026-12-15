@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=14';
-import { GENRE_GROUPS } from './genres.js?v=14';
-import { findRandomTrack } from './generate.js?v=14';
-import * as sp from './spotify.js?v=14';
+import { LANGUAGES, labelFromCopyright, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=15';
+import { GENRE_GROUPS } from './genres.js?v=15';
+import { findRandomTrack } from './generate.js?v=15';
+import * as sp from './spotify.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -73,10 +73,43 @@ function renderLookup() {
   if (lookupState.loading) return (box.innerHTML = '<p class="msg">확인 중…</p>');
   if (lookupState.error) return (box.innerHTML = `<p class="msg err">${esc(lookupState.error)}</p>`);
   const picked = new Set(state.genres);
-  box.innerHTML = `<p class="msg">${esc(lookupState.title)}</p>` + lookupState.artists.map((a) => `
+  const info = lookupState.info;
+  const infoHtml = info ? `
+    <dl class="info">${info.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
+      ${info.copyrights.map((c) => `<dt>저작권</dt><dd>${esc(c)}</dd>`).join('')}</dl>
+    ${info.labels.map((l) => `<p class="msg">레이블 검색 <b>label:"${esc(l.name)}"</b> → ${l.count == null ? '검색 오류' : l.count ? `${l.count.toLocaleString()}곡` : '0곡 (안 먹히거나 결과 없음)'}</p>`).join('')}` : '';
+  box.innerHTML = `<p class="msg">${esc(lookupState.title)}</p>` + infoHtml + lookupState.artists.map((a) => `
     <div class="lk"><b>${esc(a.name)}</b>${a.genres.length
       ? `<div class="chips">${a.genres.map((g) => `<button type="button" class="chip${picked.has(g) ? ' on' : ''}" data-g="${esc(g)}" aria-pressed="${picked.has(g)}">${esc(g)}</button>`).join('')}</div>`
       : '<p class="msg">이름표 없음 — 장르 조건으로 검색하면 이 아티스트는 안 나와요. 연도만으로 찾아야 걸려요.</p>'}</div>`).join('');
+}
+
+const ALBUM_TYPES = { album: '정규 앨범', single: '싱글·EP', compilation: '모음집' };
+
+// 앨범의 내부 정보 + 레이블 검색이 먹히는지 시험 (label:"이름"으로 검색한 결과 개수)
+async function albumInfo(a, t) {
+  const copyrights = (a.copyrights ?? []).map((c) => `${c.type === 'P' ? '℗' : '©'} ${c.text.replace(/^\s*(?:[©℗]|\((?:p|c)\))\s*/i, '')}`);
+  const names = [...new Set([a.label, ...(a.copyrights ?? []).map((c) => labelFromCopyright(c.text))].filter(Boolean))].slice(0, 3);
+  const labels = await Promise.all(names.map(async (name) => {
+    try {
+      return { name, count: await sp.countTracks(`label:"${name.replaceAll('"', '')}"`) };
+    } catch {
+      return { name, count: null };
+    }
+  }));
+  return {
+    rows: [
+      ['앨범', a.name],
+      ['종류', ALBUM_TYPES[a.album_type] ?? a.album_type],
+      ['발매일', a.release_date],
+      ['곡 수', a.total_tracks],
+      ['레이블 칸', a.label ?? '(Spotify가 안 줌)'],
+      ['ISRC', t?.external_ids?.isrc],
+      ['UPC', a.external_ids?.upc],
+    ].filter(([, v]) => v != null && v !== ''),
+    copyrights,
+    labels,
+  };
 }
 
 async function lookupGenres(target) {
@@ -93,14 +126,13 @@ async function lookupGenres(target) {
   try {
     let title = '';
     let artists = [];
-    if (target.type === 'track') {
-      const t = await sp.getTrack(target.id);
-      title = `곡: ${t.name} (${(t.album?.release_date ?? '').slice(0, 4)})`;
-      artists = t.artists ?? [];
-    } else if (target.type === 'album') {
-      const a = await sp.getAlbum(target.id);
-      title = `앨범: ${a.name} (${(a.release_date ?? '').slice(0, 4)})`;
-      artists = a.artists ?? [];
+    let info = null;
+    if (target.type === 'track' || target.type === 'album') {
+      const t = target.type === 'track' ? await sp.getTrack(target.id) : null;
+      const a = await sp.getAlbum(t ? t.album.id : target.id);
+      title = t ? `곡: ${t.name}` : `앨범: ${a.name}`;
+      artists = (t ?? a).artists ?? [];
+      info = await albumInfo(a, t);
     } else {
       artists = [{ id: target.id }];
       title = '아티스트';
@@ -110,7 +142,7 @@ async function lookupGenres(target) {
       const full = artistCache.get(a.id);
       return { name: full.name ?? a.name, genres: full.genres ?? [] };
     }));
-    lookupState = { title, artists: details };
+    lookupState = { title, artists: details, info };
   } catch (err) {
     lookupState = { error: err.message };
   }

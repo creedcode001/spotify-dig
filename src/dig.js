@@ -164,3 +164,14 @@ export function parseSpotifyLink(text) {
   const m = String(text ?? '').trim().match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(track|album|artist)[/:]([A-Za-z0-9]{22})/);
   return m ? { type: m[1], id: m[2] } : null;
 }
+
+// 저작권 표기에서 레이블 이름 꺼내기. 예: "℗ 2016 Tompkins Square" → "Tompkins Square"
+// "(P) 1975 Jewel Records, Inc." → "Jewel Records, Inc.", "2008 Numero Group" → "Numero Group"
+export function labelFromCopyright(text) {
+  const t = String(text ?? '')
+    .replace(/^\s*(?:[©℗]|\((?:p|c)\))\s*/i, '')
+    .replace(/^(?:\d{4}(?:\s*[,/-]\s*\d{4})*)\s*/, '')
+    .replace(/^(?:under (?:exclusive )?licen[cs]e to|licen[cs]ed to|marketed by|distributed by)\s+/i, '')
+    .trim();
+  return t || null;
+}

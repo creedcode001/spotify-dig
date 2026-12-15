@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <header class="top">
@@ -68,8 +68,8 @@
       <p id="status" class="status" role="status" aria-live="polite"></p>
     </form>
 
-    <section id="lookup" class="lookup" aria-label="장르 확인">
-      <h2>장르 확인</h2>
+    <section id="lookup" class="lookup" aria-label="곡 정보·장르 확인">
+      <h2>곡 정보·장르 확인</h2>
       <div class="add">
         <input id="lookupInput" placeholder="Spotify 곡·앨범·아티스트 링크" autocomplete="off" spellcheck="false">
         <button id="lookupBtn" type="button">확인</button>
@@ -90,7 +90,7 @@
         <a id="openApp" class="btn">Spotify 앱에서 열기</a>
         <a id="openWeb" class="btn ghost" target="_blank" rel="noopener">웹에서 열기</a>
         <button id="copyLink" class="ghost" type="button">링크 복사</button>
-        <button id="genreOfNow" class="ghost" type="button">장르 보기</button>
+        <button id="genreOfNow" class="ghost" type="button">곡 정보·장르</button>
       </div>
     </div>
     <div class="mode" role="radiogroup" aria-label="재생 방식">
@@ -133,7 +133,7 @@
     <ol id="history" class="history"></ol>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">14</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">15</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -160,6 +160,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=14"></script>
+<script type="module" src="src/app.js?v=15"></script>
 </body>
 </html>

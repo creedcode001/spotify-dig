@@ -212,3 +212,9 @@ export const seek = (deviceId, ms) => api('/me/player/seek', { device_id: device
 export const getTrack = (id) => api(`/tracks/${encodeURIComponent(id)}`);
 export const getAlbum = (id) => api(`/albums/${encodeURIComponent(id)}`);
 export const getArtist = (id) => api(`/artists/${encodeURIComponent(id)}`);
+
+// 검색 결과 개수만 (검색 조건이 먹히는지 시험용)
+export async function countTracks(q) {
+  const json = await api('/search', { q, type: 'track', limit: 1 });
+  return json.tracks?.total ?? 0;
+}

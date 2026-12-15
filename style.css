@@ -133,3 +133,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .byMode label { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 14px; }
 .byMode label:has(input:checked) { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .byMode input { width: 16px; min-height: 16px; margin: 0; accent-color: var(--accent); }
+.info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 14px; }
+.info dt { color: var(--mute); }
+.info dd { margin: 0; overflow-wrap: anywhere; }

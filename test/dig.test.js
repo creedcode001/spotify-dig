@@ -174,3 +174,12 @@ test('무작위 곡: 섞어서 모드는 이름표와 글자 검색을 둘 다 �
   }
   assert.deepEqual([...qs].sort(), ['tag', 'text']);
 });
+
+test('저작권 표기에서 레이블 이름 꺼내기', async () => {
+  const { labelFromCopyright } = await import('../src/dig.js');
+  assert.equal(labelFromCopyright('℗ 2016 Tompkins Square'), 'Tompkins Square');
+  assert.equal(labelFromCopyright('(P) 1975 Jewel Records, Inc.'), 'Jewel Records, Inc.');
+  assert.equal(labelFromCopyright('2008 Numero Group'), 'Numero Group');
+  assert.equal(labelFromCopyright('© 1972-2016 Light In The Attic'), 'Light In The Attic');
+  assert.equal(labelFromCopyright('℗ 2016'), null);
+});
