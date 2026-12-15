@@ -140,3 +140,5 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .probe { display: grid; gap: 4px; margin-top: 8px; justify-items: start; }
 .probe .hint { margin: 0; }
 .gdesc { margin: 2px 0 0; font-size: 13px; color: var(--mute); }
+.digAgain { width: 100%; min-height: 52px; font-size: 18px; font-weight: 800; background: var(--ink); color: var(--bg); border-color: var(--ink); border-radius: 12px; }
+.remote .digAgain { margin-top: 6px; }

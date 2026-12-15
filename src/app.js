@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, thisYear } from './dig.js?v=20';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=20';
-import { findRandomTrack } from './generate.js?v=20';
-import * as sp from './spotify.js?v=20';
+import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, thisYear } from './dig.js?v=21';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=21';
+import { findRandomTrack } from './generate.js?v=21';
+import * as sp from './spotify.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -406,6 +406,7 @@ function applyMode() {
   $('appCtl').hidden = !app;
   $('remote').hidden = !app;
   $('player').hidden = app;
+  $('digAgainEmbed').hidden = app;
   const needScope = sp.isLoggedIn() && !sp.canControlPlayer();
   $('relogin').hidden = !app || !needScope;
   if (app && sp.canControlPlayer()) {
@@ -675,6 +676,13 @@ const setStatus = (text, kind = '') => {
 };
 
 let digging = false;
+// 조건 패널의 뽑기 버튼과 플레이어의 '다른 곡 뽑기' 버튼을 함께 잠그고 푼다
+function setDigButtons(busy) {
+  for (const b of [$('digBtn'), ...document.querySelectorAll('.digAgain')]) {
+    b.disabled = busy;
+    if (b.classList.contains('digAgain')) b.textContent = busy ? '찾는 중…' : '다른 곡 뽑기';
+  }
+}
 async function dig(e) {
   e.preventDefault();
   if (digging) return;
@@ -684,7 +692,7 @@ async function dig(e) {
     return;
   }
   digging = true;
-  $('digBtn').disabled = true;
+  setDigButtons(true);
   const range = normalizeRange($('yearFrom').value, $('yearTo').value);
   try {
     const found = await findRandomTrack(
@@ -720,7 +728,7 @@ async function dig(e) {
     if (err.status === 401) openSettings();
   } finally {
     digging = false;
-    $('digBtn').disabled = false;
+    setDigButtons(false);
   }
 }
 
@@ -765,6 +773,8 @@ async function start() {
   bindRemote();
   bindLookup();
   $('filters').addEventListener('submit', dig);
+  // 플레이어의 '다른 곡 뽑기': 지금 조건 그대로 한 곡 더
+  for (const b of document.querySelectorAll('.digAgain')) b.addEventListener('click', () => $('filters').requestSubmit());
   renderHistory();
   try {
     if (await sp.handleRedirect()) setStatus('Spotify에 로그인했어요. 이제 뽑아 보세요!', 'ok');
