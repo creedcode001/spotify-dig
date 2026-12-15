@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=27';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=27';
-import { findRandomTrack } from './generate.js?v=27';
-import * as sp from './spotify.js?v=27';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=28';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=28';
+import { findRandomTrack } from './generate.js?v=28';
+import * as sp from './spotify.js?v=28';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -592,14 +592,16 @@ let plId = load('dig.playlistId', '');
 let plName = load('dig.playlistName', '');
 let plAdded = load('dig.plAdded', {}); // { [재생목록 id]: [곡 id...] } 같은 곡을 두 번 담지 않게
 let plLoaded = false;
-let plBusy = false;
+let plBusy = ''; // 작업 중이면 버튼에 보일 글자 ('담는 중…' 등)
 
 function renderPlaylistButtons() {
   const ok = sp.canEditPlaylists();
   for (const b of document.querySelectorAll('.plAdd')) {
     const short = b.closest('.remote'); // 플레이어 안 버튼은 좁아서 짧게
-    b.disabled = plBusy;
-    b.textContent = plBusy ? '담는 중…' : !ok && sp.isLoggedIn() ? (short ? '권한 받기' : '재생목록 권한 받기') : current && (plAdded[plId] ?? []).includes(current.id) ? '담음 ✓' : short ? '목록에 담기' : '재생목록에 담기';
+    const added = current && (plAdded[plId] ?? []).includes(current.id);
+    b.disabled = Boolean(plBusy);
+    b.classList.toggle('added', Boolean(added));
+    b.textContent = plBusy || (!ok && sp.isLoggedIn() ? (short ? '권한 받기' : '재생목록 권한 받기') : added ? '담음 ✓ · 빼기' : short ? '목록에 담기' : '재생목록에 담기');
   }
 }
 
@@ -625,11 +627,8 @@ async function addCurrentToPlaylist() {
     return sp.login().catch((err) => ($('plNote').textContent = err.message));
   }
   const target = $('plSelect').value;
-  if (target && (plAdded[target] ?? []).includes(current.id)) {
-    $('plNote').textContent = '이미 담은 곡이에요.';
-    return;
-  }
-  plBusy = true;
+  if (target && (plAdded[target] ?? []).includes(current.id)) return removeCurrentFromPlaylist(target);
+  plBusy = '담는 중…';
   renderPlaylistButtons();
   try {
     let id = target;
@@ -651,11 +650,30 @@ async function addCurrentToPlaylist() {
     save('dig.playlistId', plId);
     save('dig.playlistName', plName);
     save('dig.plAdded', plAdded);
-    $('plNote').textContent = `"${name}"에 담았어요.`;
+    $('plNote').textContent = `"${name}"에 담았어요. 잘못 담았으면 버튼을 한 번 더 누르면 빠져요.`;
   } catch (err) {
     $('plNote').textContent = `담지 못했어요: ${err.message}`;
   } finally {
-    plBusy = false;
+    plBusy = '';
+    renderPlaylistButtons();
+  }
+}
+
+// 잘못 담은 곡 빼기 (담음 ✓ 버튼을 다시 누르면)
+async function removeCurrentFromPlaylist(id) {
+  const name = $('plSelect').selectedOptions[0]?.textContent ?? '';
+  const h = current;
+  plBusy = '빼는 중…';
+  renderPlaylistButtons();
+  try {
+    await sp.removeFromPlaylist(id, h.uri);
+    plAdded[id] = (plAdded[id] ?? []).filter((x) => x !== h.id);
+    save('dig.plAdded', plAdded);
+    $('plNote').textContent = `"${name}"에서 뺐어요.`;
+  } catch (err) {
+    $('plNote').textContent = `빼지 못했어요: ${err.message} (Spotify 앱에서 직접 빼 주세요)`;
+  } finally {
+    plBusy = '';
     renderPlaylistButtons();
   }
 }
@@ -811,8 +829,8 @@ function saveKept() {
 function renderKeepButton() {
   const b = $('keepNow');
   const has = current && keptIndex(current.id) >= 0;
-  b.textContent = has ? '보관함에 있음 ✓' : '보관함에 넣기';
-  b.disabled = !current || has;
+  b.textContent = has ? '보관함 ✓ · 빼기' : '보관함에 넣기';
+  b.disabled = !current;
 }
 
 function renderKeep() {
@@ -882,9 +900,20 @@ async function playMoment(h, ms) {
   setTimeout(() => controller.seek(ms / 1000), 1000); // 곡을 불러온 뒤 이동
 }
 
+function removeKept(i) {
+  const [entry] = kept.splice(i, 1);
+  saveKept();
+  showUndo(`"${entry.name}"을(를) 보관함에서 뺐어요.`, () => {
+    kept.splice(Math.min(i, kept.length), 0, entry);
+    saveKept();
+  });
+}
+
 function bindKeep() {
   $('keepNow').addEventListener('click', () => {
     if (!current) return;
+    const i = keptIndex(current.id);
+    if (i >= 0) return removeKept(i);
     keepTrack(current);
     saveKept();
   });
@@ -901,15 +930,7 @@ function bindKeep() {
       return saveKept();
     }
     const del = t.closest('[data-kdel]');
-    if (del) {
-      const i = Number(del.dataset.kdel);
-      const [entry] = kept.splice(i, 1);
-      saveKept();
-      return showUndo(`"${entry.name}"을(를) 보관함에서 뺐어요.`, () => {
-        kept.splice(Math.min(i, kept.length), 0, entry);
-        saveKept();
-      });
-    }
+    if (del) return removeKept(Number(del.dataset.kdel));
     const item = t.closest('[data-k]');
     if (item) showNow(kept[item.dataset.k]);
   });

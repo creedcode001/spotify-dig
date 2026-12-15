@@ -267,3 +267,19 @@ export async function addToPlaylist(playlistId, uri) {
     return api(`${path}/tracks`, {}, { method: 'POST', body: { uris: [uri] } });
   }
 }
+
+// 재생목록에서 곡 빼기. 2026년 바뀐 주소(/items)와 본문 이름을 확실히 확인하지 못해서, 가능한 형식을 차례로 시도한다.
+export async function removeFromPlaylist(playlistId, uri) {
+  const path = `/playlists/${encodeURIComponent(playlistId)}`;
+  const tries = [[`${path}/items`, { items: [{ uri }] }], [`${path}/items`, { tracks: [{ uri }] }], [`${path}/tracks`, { tracks: [{ uri }] }]];
+  let last;
+  for (const [p, body] of tries) {
+    try {
+      return await api(p, {}, { method: 'DELETE', body });
+    } catch (e) {
+      if (!notThere(e) && e.status !== 400) throw e;
+      last = e;
+    }
+  }
+  throw last;
+}
