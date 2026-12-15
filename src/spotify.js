@@ -207,3 +207,8 @@ export const playTrack = (deviceId, uri) => api('/me/player/play', { device_id: 
 export const resume = (deviceId) => api('/me/player/play', { device_id: deviceId }, { method: 'PUT' });
 export const pause = (deviceId) => api('/me/player/pause', { device_id: deviceId }, { method: 'PUT' });
 export const seek = (deviceId, ms) => api('/me/player/seek', { device_id: deviceId, position_ms: Math.round(ms) }, { method: 'PUT' });
+
+// ---- 장르 확인용 ----
+export const getTrack = (id) => api(`/tracks/${encodeURIComponent(id)}`);
+export const getAlbum = (id) => api(`/albums/${encodeURIComponent(id)}`);
+export const getArtist = (id) => api(`/artists/${encodeURIComponent(id)}`);

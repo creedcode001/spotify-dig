@@ -120,3 +120,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .rBtns { display: flex; gap: 8px; }
 .rBtns #rToggle { flex: 1; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 18px; }
 .foot { max-width: 1240px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px) 32px; color: var(--mute); font-size: 13px; }
+.lookup { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.lookup h2 { margin: 0; font-size: 16px; }
+.lookupResult { display: grid; gap: 12px; margin-top: 12px; }
+.lookupResult:empty { display: none; }
+.lookupResult .lk b { display: block; }
+.lookupResult .chips { margin-top: 6px; }
+.lookupResult .msg { margin: 0; font-size: 14px; color: var(--mute); }
+.lookupResult .msg.err { color: var(--err); }

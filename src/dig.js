@@ -152,3 +152,10 @@ export const LANGUAGES = [
   ['de', '독일어 (추정)'],
   ['it', '이탈리아어 (추정)'],
 ];
+
+// Spotify 링크·주소에서 종류와 아이디 꺼내기.
+// 예: https://open.spotify.com/intl-ko/track/4uLU6hMCjMI75M1A2tKUQC?si=..., spotify:album:xxx
+export function parseSpotifyLink(text) {
+  const m = String(text ?? '').trim().match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(track|album|artist)[/:]([A-Za-z0-9]{22})/);
+  return m ? { type: m[1], id: m[2] } : null;
+}

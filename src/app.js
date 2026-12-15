@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=12';
-import { GENRE_GROUPS } from './genres.js?v=12';
-import { findRandomTrack } from './generate.js?v=12';
-import * as sp from './spotify.js?v=12';
+import { LANGUAGES, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=13';
+import { GENRE_GROUPS } from './genres.js?v=13';
+import { findRandomTrack } from './generate.js?v=13';
+import * as sp from './spotify.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -58,6 +58,82 @@ function toggleGenre(g) {
   state.genres = state.genres.includes(g) ? state.genres.filter((x) => x !== g) : [...state.genres, g];
   save('dig.filters', state);
   renderGenres();
+  renderLookup();
+}
+
+// ---- 장르 확인 ----
+// 스포티파이 장르 이름표는 아티스트에 붙는다. 곡·앨범이면 그 아티스트들을 찾아 이름표를 보여준다.
+const artistCache = new Map();
+let lookupState = null; // { title, artists: [{ name, genres }] } 또는 { error } / { loading }
+
+function renderLookup() {
+  const box = $('lookupResult');
+  if (!lookupState) return (box.innerHTML = '');
+  if (lookupState.loading) return (box.innerHTML = '<p class="msg">확인 중…</p>');
+  if (lookupState.error) return (box.innerHTML = `<p class="msg err">${esc(lookupState.error)}</p>`);
+  const picked = new Set(state.genres);
+  box.innerHTML = `<p class="msg">${esc(lookupState.title)}</p>` + lookupState.artists.map((a) => `
+    <div class="lk"><b>${esc(a.name)}</b>${a.genres.length
+      ? `<div class="chips">${a.genres.map((g) => `<button type="button" class="chip${picked.has(g) ? ' on' : ''}" data-g="${esc(g)}" aria-pressed="${picked.has(g)}">${esc(g)}</button>`).join('')}</div>`
+      : '<p class="msg">이름표 없음 — 장르 조건으로 검색하면 이 아티스트는 안 나와요. 연도만으로 찾아야 걸려요.</p>'}</div>`).join('');
+}
+
+async function lookupGenres(target) {
+  if (!target) {
+    lookupState = { error: 'Spotify 곡·앨범·아티스트 링크를 넣어 주세요.' };
+    return renderLookup();
+  }
+  if (!sp.isLoggedIn()) {
+    lookupState = { error: '먼저 설정에서 Spotify에 로그인하세요.' };
+    return renderLookup();
+  }
+  lookupState = { loading: true };
+  renderLookup();
+  try {
+    let title = '';
+    let artists = [];
+    if (target.type === 'track') {
+      const t = await sp.getTrack(target.id);
+      title = `곡: ${t.name} (${(t.album?.release_date ?? '').slice(0, 4)})`;
+      artists = t.artists ?? [];
+    } else if (target.type === 'album') {
+      const a = await sp.getAlbum(target.id);
+      title = `앨범: ${a.name} (${(a.release_date ?? '').slice(0, 4)})`;
+      artists = a.artists ?? [];
+    } else {
+      artists = [{ id: target.id }];
+      title = '아티스트';
+    }
+    const details = await Promise.all(artists.filter((a) => a.id).map(async (a) => {
+      if (!artistCache.has(a.id)) artistCache.set(a.id, await sp.getArtist(a.id));
+      const full = artistCache.get(a.id);
+      return { name: full.name ?? a.name, genres: full.genres ?? [] };
+    }));
+    lookupState = { title, artists: details };
+  } catch (err) {
+    lookupState = { error: err.message };
+  }
+  renderLookup();
+}
+
+function bindLookup() {
+  const run = () => lookupGenres(parseSpotifyLink($('lookupInput').value));
+  $('lookupBtn').addEventListener('click', run);
+  $('lookupInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      run();
+    }
+  });
+  $('lookupResult').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-g]');
+    if (b) toggleGenre(b.dataset.g);
+  });
+  $('genreOfNow').addEventListener('click', () => {
+    if (!current) return;
+    lookupGenres({ type: 'track', id: current.id });
+    $('lookup').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 }
 
 function bindFilters() {
@@ -512,6 +588,7 @@ async function start() {
   bindHistory();
   bindSettings();
   bindRemote();
+  bindLookup();
   $('filters').addEventListener('submit', dig);
   renderHistory();
   try {

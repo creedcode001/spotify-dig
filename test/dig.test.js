@@ -149,3 +149,11 @@ test('무작위 곡: 예전 기록처럼 이름만 있어도 같은 앨범·아�
   });
   assert.equal(r.track.id, 'n1');
 });
+
+test('Spotify 링크 읽기', async () => {
+  const { parseSpotifyLink } = await import('../src/dig.js');
+  assert.deepEqual(parseSpotifyLink('https://open.spotify.com/intl-ko/track/4uLU6hMCjMI75M1A2tKUQC?si=abc'), { type: 'track', id: '4uLU6hMCjMI75M1A2tKUQC' });
+  assert.deepEqual(parseSpotifyLink('spotify:album:4uLU6hMCjMI75M1A2tKUQC'), { type: 'album', id: '4uLU6hMCjMI75M1A2tKUQC' });
+  assert.deepEqual(parseSpotifyLink('https://open.spotify.com/artist/4uLU6hMCjMI75M1A2tKUQC'), { type: 'artist', id: '4uLU6hMCjMI75M1A2tKUQC' });
+  assert.equal(parseSpotifyLink('King Crimson'), null);
+});
