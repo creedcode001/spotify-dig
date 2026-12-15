@@ -224,3 +224,12 @@ test('원래 연도 짐작: 저작권 줄의 더 이른 연도', async () => {
   assert.equal(originalYearHint(['℗ 1968, 2010 Sundazed Music'], '2010'), 1968);
   assert.equal(originalYearHint([], '1999'), null);
 });
+
+test('다른 사이트 검색어: 첫 아티스트 + 리마스터 표기 뺀 제목', async () => {
+  const { searchTerms, externalSearchLinks } = await import('../src/dig.js');
+  assert.equal(searchTerms('Curtis Mayfield', 'Move On Up - 2004 Remaster'), 'Curtis Mayfield Move On Up');
+  assert.equal(searchTerms('Trace, Rick van der Linden', 'Trixie-Dixie'), 'Trace Trixie-Dixie');
+  assert.equal(searchTerms('The Royal Jesters', 'Take Me For a Little While (Mono Version)'), 'The Royal Jesters Take Me For a Little While');
+  assert.equal(searchTerms('Era D\'Acquario', 'L\'indifferenza'), 'Era D\'Acquario L\'indifferenza');
+  assert.equal(externalSearchLinks('a b').bandcamp, 'https://bandcamp.com/search?q=a%20b');
+});

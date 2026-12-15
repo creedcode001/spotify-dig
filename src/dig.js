@@ -196,3 +196,23 @@ export function originalYearHint(copyrightTexts, releaseDate) {
     .filter((y) => y >= 1900 && (!released || y < released));
   return years.length ? Math.min(...years) : null;
 }
+
+// 다른 사이트에서 찾을 검색어: 첫 아티스트 + 곡 제목(리마스터·버전 표기는 뺀다).
+// 예: "Move On Up - 2004 Remaster" → "Curtis Mayfield Move On Up"
+export function searchTerms(artists, title) {
+  const artist = String(artists ?? '').split(', ')[0].trim();
+  const clean = String(title ?? '')
+    .replace(/\s+-\s+.*(remaster|version|mix|edit|mono|stereo|live|single).*$/i, '')
+    .replace(/\s*[([][^)\]]*(remaster|version|mono|stereo|bonus)[^)\]]*[)\]]/gi, '')
+    .trim();
+  return `${artist} ${clean}`.trim();
+}
+
+export function externalSearchLinks(terms) {
+  const q = encodeURIComponent(terms);
+  return {
+    youtube: `https://www.youtube.com/results?search_query=${q}`,
+    bandcamp: `https://bandcamp.com/search?q=${q}`,
+    discogs: `https://www.discogs.com/search/?q=${q}&type=all`,
+  };
+}

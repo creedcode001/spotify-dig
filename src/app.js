@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, thisYear } from './dig.js?v=21';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=21';
-import { findRandomTrack } from './generate.js?v=21';
-import * as sp from './spotify.js?v=21';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=22';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=22';
+import { findRandomTrack } from './generate.js?v=22';
+import * as sp from './spotify.js?v=22';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -627,6 +627,10 @@ function showNow(h, play = true) {
   $('openApp').href = h.uri;
   $('openWeb').href = h.url;
   $('copyLink').dataset.url = h.url;
+  const ext = externalSearchLinks(searchTerms(h.artists, h.name));
+  $('extYoutube').href = ext.youtube;
+  $('extBandcamp').href = ext.bandcamp;
+  $('extDiscogs').href = ext.discogs;
   current = h;
   if (mode === 'app') {
     renderRemote();

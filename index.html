@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <header class="top">
@@ -113,6 +113,12 @@
         <button id="copyLink" class="ghost" type="button">링크 복사</button>
         <button id="genreOfNow" class="ghost" type="button">곡 정보·장르</button>
       </div>
+      <div class="links ext" aria-label="다른 사이트에서 찾기">
+        <span>다른 곳에서 찾기</span>
+        <a id="extYoutube" class="btn ghost small" target="_blank" rel="noopener">YouTube</a>
+        <a id="extBandcamp" class="btn ghost small" target="_blank" rel="noopener">Bandcamp</a>
+        <a id="extDiscogs" class="btn ghost small" target="_blank" rel="noopener">Discogs</a>
+      </div>
     </div>
     <div class="mode" role="radiogroup" aria-label="재생 방식">
       <label><input type="radio" name="mode" value="app"> 내 Spotify 앱에서 전체 재생</label>
@@ -156,7 +162,7 @@
     <ol id="history" class="history"></ol>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">21</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">22</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -183,6 +189,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=21"></script>
+<script type="module" src="src/app.js?v=22"></script>
 </body>
 </html>
