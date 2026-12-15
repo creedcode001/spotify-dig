@@ -129,9 +129,11 @@ export function matchesLanguage(track, lang) {
   const scores = latinScores(main);
   const best = Math.max(...Object.values(scores));
   if (lang === 'en') {
-    // 영어: 악센트 글자가 없고, 다른 언어 단서가 2개 이상 겹치지 않을 것
-    // (단서 하나는 "La Grange", "El Paso"처럼 영어 곡에도 흔해서 봐준다)
-    return best < 2 && !/[À-ÿ]/.test(main);
+    // 영어: 누가 봐도 외국어인 것만 뺀다.
+    // 다른 언어 단서가 2개 이상이거나(Je t'aime mon amour), 단서 1개 + 악센트 글자(Corazón de melón)일 때.
+    // 단서 하나만("La Grange", "El Paso")이나 악센트만("Café Society")은 영어로 둔다.
+    const accent = /[À-ÿ]/.test(main);
+    return !(best >= 2 || (best >= 1 && accent));
   }
   // 스페인어 등: 그 언어 점수가 1 이상이고 가장 높을 것
   return scores[lang] > 0 && scores[lang] === best;

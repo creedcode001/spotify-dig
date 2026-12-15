@@ -61,6 +61,8 @@ test('언어: 흔한 영어 단어가 있는 영어 곡은 버리지 않는다',
   assert.ok(matchesLanguage(track('1', 'Die Young'), 'en'));
   assert.ok(matchesLanguage(track('1', 'La Grange', 'Tres Hombres'), 'en'));
   assert.ok(matchesLanguage(track('1', 'Time of Joy, Time of Songs'), 'en'));
+  assert.ok(matchesLanguage(track('1', 'Café Society'), 'en'));
+  assert.ok(matchesLanguage(track('1', 'El Paso'), 'en'));
 });
 
 test('무작위 곡: 본 곡과 언어 안 맞는 곡은 뺀다', async () => {
