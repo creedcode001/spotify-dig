@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, thisYear } from './dig.js?v=19';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=19';
-import { findRandomTrack } from './generate.js?v=19';
-import * as sp from './spotify.js?v=19';
+import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, thisYear } from './dig.js?v=20';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=20';
+import { findRandomTrack } from './generate.js?v=20';
+import * as sp from './spotify.js?v=20';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -64,7 +64,7 @@ function labelChip(l, picked) {
   const c = labelChecks[l];
   const use = c?.use ?? l;
   const on = picked.has(use);
-  const note = !c ? '' : c.count ? ` · ${fmtCount(c.count)}` : ' · 0곡';
+  const note = !c ? '' : c.count == null ? ' · 오류' : c.count ? ` · ${fmtCount(c.count)}` : ' · 0곡';
   const renamed = c && c.count && c.use !== l ? ` title="Spotify 표기: ${esc(c.use)}"` : '';
   return `<button type="button" class="chip${on ? ' on' : ''}${c && !c.count ? ' zero' : ''}" data-l="${esc(use)}" aria-pressed="${on}"${renamed}>${esc(use)}${note}</button>`;
 }
@@ -78,39 +78,56 @@ async function probeLabel(name) {
 }
 
 let checking = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 목록 레이블을 하나씩 천천히 확인한다. Spotify가 쉬라고 하면(429) 기다렸다가 이어서 한다.
 async function checkAllLabels() {
   if (checking) return;
-  if (!sp.isLoggedIn()) return setStatus('먼저 설정에서 Spotify에 로그인하세요.', 'err');
+  const note = $('labelCheckNote');
+  if (!sp.isLoggedIn()) {
+    note.textContent = '먼저 설정에서 Spotify에 로그인해야 확인할 수 있어요.';
+    return;
+  }
   checking = true;
   const btn = $('checkLabels');
   btn.disabled = true;
-  const queue = [...LABEL_PRESETS];
-  let done = 0;
-  const worker = async () => {
-    while (queue.length) {
-      const name = queue.shift();
+  let stopped = null;
+  for (let i = 0; i < LABEL_PRESETS.length && !stopped; i++) {
+    const name = LABEL_PRESETS[i];
+    btn.textContent = `확인 중… ${i + 1}/${LABEL_PRESETS.length}`;
+    for (;;) {
       try {
         labelChecks[name] = await probeLabel(name);
+        break;
       } catch (err) {
-        if (err.status === 401 || err.status === 403) {
-          queue.length = 0;
-          setStatus(err.message, 'err');
+        if (err.status === 429) {
+          const wait = Math.min(err.retryAfter ?? 30, 120);
+          for (let t = wait; t > 0; t--) {
+            note.textContent = `Spotify가 잠시 쉬라고 해서 기다리는 중… ${t}초 (끝나면 이어서 확인해요)`;
+            await sleep(1000);
+          }
+          continue;
         }
+        if (err.status === 401 || err.status === 403) stopped = err.message;
+        else labelChecks[name] = { use: name, count: null, error: err.message };
+        break;
       }
-      done++;
-      btn.textContent = `확인 중… ${done}/${LABEL_PRESETS.length}`;
-      renderLabels();
     }
-  };
-  await Promise.all([worker(), worker()]); // 너무 빨리 부르지 않게 두 개씩
-  save('dig.labelChecks', labelChecks);
-  const zero = LABEL_PRESETS.filter((l) => labelChecks[l] && !labelChecks[l].count).length;
+    note.textContent = '';
+    renderLabels();
+    save('dig.labelChecks', labelChecks);
+    await sleep(150); // 너무 빨리 부르지 않게
+  }
   btn.textContent = '레이블 이름 다시 확인';
   btn.disabled = false;
   checking = false;
-  $('labelCheckNote').textContent = zero
-    ? `0곡인 레이블 ${zero}곳은 Spotify에 없거나 표기가 많이 달라요. 그 레이블 음반의 '곡 정보'에서 실제 표기를 확인해 직접 추가하세요.`
-    : '모든 레이블이 검색돼요.';
+  const vals = LABEL_PRESETS.map((l) => labelChecks[l]).filter(Boolean);
+  const ok = vals.filter((c) => c.count).length;
+  const zero = vals.filter((c) => c.count === 0).length;
+  const failed = vals.filter((c) => c.count == null).length;
+  note.textContent = stopped
+    ? `확인을 멈췄어요: ${stopped}`
+    : [`검색되는 레이블 ${ok}곳`, zero && `0곡 ${zero}곳(Spotify에 없거나 표기가 많이 다름 — 그 레이블 음반의 '곡 정보'에서 실제 표기를 확인해 직접 추가하세요)`, failed && `오류 ${failed}곳(다시 확인을 눌러 보세요)`].filter(Boolean).join(', ');
 }
 
 function toggleLabel(l) {
@@ -302,6 +319,10 @@ function bindFilters() {
     }
   });
   $('checkLabels').addEventListener('click', checkAllLabels);
+  // 목록을 처음 펼칠 때, 아직 확인한 적 없으면 자동으로 확인
+  $('labelPresets').closest('details').addEventListener('toggle', (e) => {
+    if (e.target.open && !LABEL_PRESETS.some((l) => labelChecks[l])) checkAllLabels();
+  });
   $('labelYear').addEventListener('change', () => {
     state.labelYear = $('labelYear').checked;
     save('dig.filters', state);

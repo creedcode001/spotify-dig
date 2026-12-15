@@ -175,7 +175,9 @@ async function api(path, params = {}, init = {}, retried = false) {
       await sleep(wait * 1000);
       return api(path, params, init, '429');
     }
-    throw new SpotifyError(`Spotify가 잠시 쉬라고 해요. ${wait}초 뒤에 다시 해 보세요.`, 429);
+    const e = new SpotifyError(`Spotify가 잠시 쉬라고 해요. ${wait}초 뒤에 다시 해 보세요.`, 429);
+    e.retryAfter = wait;
+    throw e;
   }
   const json = await res.json().catch(() => ({}));
   const msg = json.error?.message || res.statusText;
