@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=11';
-import { GENRE_GROUPS } from './genres.js?v=11';
-import { findRandomTrack } from './generate.js?v=11';
-import * as sp from './spotify.js?v=11';
+import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=12';
+import { GENRE_GROUPS } from './genres.js?v=12';
+import { findRandomTrack } from './generate.js?v=12';
+import * as sp from './spotify.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -315,6 +315,22 @@ function bindRemote() {
 // ---- 기록 ----
 const MAX_HISTORY = 500;
 const RECENT = 30;
+
+// 최근 기록의 앨범·아티스트를 아이디와 이름(소문자) 둘 다로 모은다. 예전 기록엔 이름만 있다.
+function recentKeys(entries) {
+  const norm = (x) => String(x ?? '').toLowerCase().trim();
+  const albums = new Set();
+  const artists = new Set();
+  for (const h of entries) {
+    if (h.albumId) albums.add(h.albumId);
+    if (h.album) albums.add(norm(h.album));
+    for (const id of h.artistIds ?? []) artists.add(id);
+    for (const name of h.artistNames ?? h.artists.split(', ')) artists.add(norm(name));
+  }
+  albums.delete('');
+  artists.delete('');
+  return { albums, artists };
+}
 let history = load('dig.history', []);
 
 function toEntry(track, found) {
@@ -326,7 +342,8 @@ function toEntry(track, found) {
     artists: (track.artists ?? []).map((a) => a.name).join(', '),
     album: track.album?.name ?? '',
     albumId: track.album?.id ?? track.album?.name ?? '',
-    artistIds: (track.artists ?? []).map((a) => a.id ?? a.name),
+    artistIds: (track.artists ?? []).map((a) => a.id).filter(Boolean),
+    artistNames: (track.artists ?? []).map((a) => a.name),
     released: track.album?.release_date ?? '',
     image: (imgs[imgs.length - 1] ?? imgs[0])?.url ?? '',
     cover: imgs[0]?.url ?? '', // 가장 큰 표지
@@ -427,10 +444,7 @@ async function dig(e) {
         limit: sp.SEARCH_LIMIT,
         seen: new Set(history.map((h) => h.id)),
         // 최근 30곡의 앨범·아티스트는 되도록 피한다
-        recent: {
-          albums: new Set(history.slice(0, RECENT).map((h) => h.albumId ?? h.album)),
-          artists: new Set(history.slice(0, RECENT).flatMap((h) => h.artistIds ?? [])),
-        },
+        recent: recentKeys(history.slice(0, RECENT)),
         onAttempt: () => setStatus('찾는 중…'),
       },
     );

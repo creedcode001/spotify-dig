@@ -1,6 +1,6 @@
 // 조건에 맞는 무작위 곡 하나 찾기.
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
-import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=11';
+import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=12';
 
 // 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
 export const YEAR_ATTEMPTS = 8;
@@ -46,7 +46,11 @@ export async function findRandomTrack(opts, search, ctx = {}) {
   const stats = { empty: 0, filtered: 0 }; // 결과 0개였던 검색 / 결과는 있었지만 언어·중복으로 걸러진 검색
   // allowSeen: 최후의 수단으로 이미 뽑은 곡도 허용 (같은 곡이 다시 나오는 게 실패보다 낫다)
   const fitsWith = (allowSeen) => (items) => items.filter((t) => t?.id && (allowSeen || !seen.has(t.id)) && matchesLanguage(t, opts.lang));
-  const isFresh = (t) => !recentAlbums.has(albumKey(t)) && !(t.artists ?? []).some((a) => recentArtists.has(a.id ?? a.name));
+  // 아이디와 이름 둘 다로 비교한다 (예전 기록에는 이름만 있다)
+  const norm = (x) => String(x ?? '').toLowerCase().trim();
+  const isFresh = (t) =>
+    ![t.album?.id, norm(t.album?.name)].some((k) => k && recentAlbums.has(k)) &&
+    !(t.artists ?? []).some((a) => [a.id, norm(a.name)].some((k) => k && recentArtists.has(k)));
 
   // 후보 중 하나 고르기. 앨범마다 한 번씩만 추첨해서, 곡이 많은 앨범(모음집 등)이 더 자주 나오지 않게 한다.
   function choose(candidates) {

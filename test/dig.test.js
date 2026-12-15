@@ -137,3 +137,15 @@ test('무작위 곡: 최근에 나온 앨범·아티스트는 피하고, 그것�
   const r2 = await findRandomTrack(opts, async () => ({ total: 1, items: [items[0]] }), { recent: { albums: new Set(['comp']), artists: new Set(['era']) }, emptyYears: new Map() });
   assert.equal(r2.track.id, 'c1');
 });
+
+test('무작위 곡: 예전 기록처럼 이름만 있어도 같은 앨범·아티스트를 피한다', async () => {
+  const items = [albumTrack('e2', 'rarities-id', 'era-id'), albumTrack('n1', 'new', 'nova')];
+  items[0].album.name = 'Era D\'Acquario - Rarities 1972';
+  items[0].artists[0].name = "Era D'Acquario";
+  const r = await findRandomTrack({ range: { from: 1972, to: 1972 }, genres: ['progressive rock'], lang: 'any' }, async () => ({ total: 2, items }), {
+    recent: { albums: new Set(), artists: new Set(["era d'acquario"]) },
+    emptyYears: new Map(),
+    rand: () => 0,
+  });
+  assert.equal(r.track.id, 'n1');
+});
