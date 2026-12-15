@@ -57,12 +57,14 @@ export function randomSeed(lang, rand = Math.random) {
 // Spotify 검색어. genre에 공백이 있으면 따옴표로 묶어야 한 장르로 인식된다.
 // by: 'tag' = Spotify 장르 이름표로 찾기(정확, 이름표 없는 아티스트는 안 나옴)
 //     'text' = 곡·앨범·아티스트 이름에 그 글자가 있는 것 찾기(이름표 없어도 나옴)
-export function buildQuery({ seed, year, genre, by = 'tag' }) {
+// label: 레이블 이름(label:"..."). year가 null이면 연도 조건 없이 찾는다.
+export function buildQuery({ seed, year, genre, by = 'tag', label }) {
   const g = genre?.replaceAll('"', '');
   const parts = [seed];
   if (g && by === 'text') parts.push(`"${g}"`);
-  parts.push(`year:${year}`);
+  if (year != null) parts.push(`year:${year}`);
   if (g && by !== 'text') parts.push(`genre:"${g}"`);
+  if (label) parts.push(`label:"${label.replaceAll('"', '')}"`);
   return parts.filter(Boolean).join(' ');
 }
 

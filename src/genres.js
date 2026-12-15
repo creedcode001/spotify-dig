@@ -12,3 +12,12 @@ export const GENRE_GROUPS = [
   ['전자·힙합', ['hip hop', 'boom bap', 'trip hop', 'house', 'deep house', 'techno', 'detroit techno', 'electro', 'drum and bass', 'jungle', 'uk garage', 'ambient', 'synth-pop', 'new age', 'downtempo']],
   ['기타', ['soundtrack', 'exotica', 'lounge', 'easy listening', 'library music', 'minimalism', 'contemporary classical', 'baroque', 'gamelan']],
 ];
+
+// 희귀 음반을 재발매하는 레이블(디거들이 많이 보는 곳). Spotify 표기와 정확히 같아야 검색된다.
+// 다르면 '곡 정보' 화면에서 실제 표기를 확인해 추가한다.
+export const LABEL_PRESETS = [
+  'Numero Group', 'Light In The Attic', 'Now-Again Records', 'Tompkins Square', 'Soul Jazz Records',
+  'Analog Africa', 'Strut', 'Mr Bongo', 'Jazzman', 'Luaka Bop', 'Ace Records', 'Kent',
+  'Sublime Frequencies', 'Habibi Funk Records', 'Sundazed Music', 'Vampisoul', 'Finders Keepers Records',
+  'Cultures Of Soul', 'Athens Of The North', 'BBE', 'Trikont', 'Real Gone Music',
+];

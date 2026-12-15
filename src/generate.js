@@ -1,6 +1,6 @@
 // 조건에 맞는 무작위 곡 하나 찾기.
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
-import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=15';
+import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=16';
 
 // 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
 export const YEAR_ATTEMPTS = 8;
@@ -91,26 +91,34 @@ export async function findRandomTrack(opts, search, ctx = {}) {
   const pickBy = (r) => (mode === 'mix' ? pick(['tag', 'text'], r) : mode);
   const allBy = mode === 'mix' ? ['tag', 'text'] : [mode];
   const useSeedFor = (genre) => !genre || (opts.lang && opts.lang !== 'any');
+  // 레이블: 재발매 음반은 발매일이 재발매 날짜(예: 1960년대 곡이 2015)라서 기본은 연도 조건 없이 찾는다.
+  // 그때는 무작위 글자로 검색을 잘게 나눠서, 결과 개수 제한(앞쪽 일부만 보임)을 넘어 고르게 뽑는다.
+  const labels = opts.labels?.length ? opts.labels : [null];
+  const yearFor = (label) => !label || opts.labelYear;
 
   // 1) 연도를 고르게 하나씩 뽑아서 찾기 (옛날 곡이 최근 곡에 묻히지 않게)
   for (let attempt = 1; attempt <= YEAR_ATTEMPTS; attempt++) {
     const genre = pick(genres, rand);
     const by = pickBy(rand);
-    const key = `${genre ?? ''}|${by}|${opts.market ?? ''}`;
+    const label = pick(labels, rand);
+    const useYear = yearFor(label);
+    const key = `${genre ?? ''}|${by}|${label ?? ''}|${opts.market ?? ''}`;
     if (!emptyYears.has(key)) emptyYears.set(key, new Set());
     const empties = emptyYears.get(key);
-    const year = pickUsableYear(opts.range, empties, rand);
-    if (year == null) continue; // 이 장르는 범위 안 모든 해가 비어 있음
+    const year = useYear ? pickUsableYear(opts.range, empties, rand) : null;
+    if (useYear && year == null) continue; // 이 조건은 범위 안 모든 해가 비어 있음
 
-    const plain = buildQuery({ seed: '', year, genre, by });
-    // 검색은 앞쪽 1000곡까지만 볼 수 있다. 장르 없이 연도만이면 곡이 훨씬 많아서
+    const q0 = { year, genre, by, label };
+    const plain = buildQuery({ seed: '', ...q0 });
+    // 검색은 앞쪽 일부까지만 볼 수 있다. 결과가 많을 만한 검색(장르 없음, 레이블만)은
     // 무작위 글자를 넣어 매번 다른 묶음이 나오게 한다. 언어를 골랐을 때도 그 언어 글자로 검색한다.
-    const queries = useSeedFor(genre) ? [buildQuery({ seed: randomSeed(opts.lang, rand), year, genre, by }), plain] : [plain];
+    const seeded = useSeedFor(genre) || (label && !useYear);
+    const queries = seeded ? [buildQuery({ seed: randomSeed(opts.lang, rand), ...q0 }), plain] : [plain];
     for (const q of queries) {
       const r = await tryQuery(q);
-      if (r.track) return { track: r.track, query: q, genre, by: genre ? by : null };
+      if (r.track) return { track: r.track, query: q, genre, by: genre ? by : null, label };
       if (!r.empty) break; // 결과는 있었지만 걸러짐 → 다른 연도로
-      if (q === plain) empties.add(year); // 장르+연도만으로도 0개 → 이 해는 다시 뽑지 않음
+      if (q === plain && useYear) empties.add(year); // 글자 없이도 0개 → 이 해는 다시 뽑지 않음
     }
   }
 
@@ -120,12 +128,14 @@ export async function findRandomTrack(opts, search, ctx = {}) {
   const years = from === to ? from : `${from}-${to}`;
   const shuffled = genres.slice().sort(() => rand() - 0.5);
   for (const allowSeen of [false, true]) {
-    for (const genre of shuffled) {
-      for (const by of allBy.slice().sort(() => rand() - 0.5)) {
-        const q = buildQuery({ seed: '', year: years, genre, by });
-        const r = await tryQuery(q, { pages: 5, allowSeen });
-        if (r.track) return { track: r.track, query: q, genre, by: genre ? by : null, repeated: allowSeen && seen.has(r.track.id) };
-        if (!genre) break;
+    for (const label of labels.slice().sort(() => rand() - 0.5)) {
+      for (const genre of shuffled) {
+        for (const by of allBy.slice().sort(() => rand() - 0.5)) {
+          const q = buildQuery({ seed: '', year: yearFor(label) ? years : null, genre, by, label });
+          const r = await tryQuery(q, { pages: 5, allowSeen });
+          if (r.track) return { track: r.track, query: q, genre, by: genre ? by : null, label, repeated: allowSeen && seen.has(r.track.id) };
+          if (!genre) break;
+        }
       }
     }
     // 새 앨범은 없지만 안 들어본 곡은 있으면, 이미 뽑은 곡을 다시 주기 전에 그걸 준다

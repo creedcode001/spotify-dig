@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, labelFromCopyright, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=15';
-import { GENRE_GROUPS } from './genres.js?v=15';
-import { findRandomTrack } from './generate.js?v=15';
-import * as sp from './spotify.js?v=15';
+import { LANGUAGES, labelFromCopyright, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=16';
+import { GENRE_GROUPS, LABEL_PRESETS } from './genres.js?v=16';
+import { findRandomTrack } from './generate.js?v=16';
+import * as sp from './spotify.js?v=16';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -22,7 +22,7 @@ const MARKETS = [
   ['AR', '아르헨티나'], ['NG', '나이지리아'], ['TR', '튀르키예'], ['IN', '인도'], ['TW', '대만'], ['HK', '홍콩'],
 ];
 
-const state = { genreMode: 'tag', ...load('dig.filters', { from: '', to: '', genres: [], lang: 'any', market: '' }) };
+const state = { genreMode: 'tag', labels: [], labelYear: false, ...load('dig.filters', { from: '', to: '', genres: [], lang: 'any', market: '' }) };
 
 function renderOptions() {
   $('yearFrom').max = $('yearTo').max = NOW;
@@ -44,13 +44,32 @@ function renderGenres() {
       .join('')}</div></div>`).join('');
 }
 
+function renderLabels() {
+  const picked = new Set(state.labels);
+  $('pickedLabels').innerHTML = state.labels.length
+    ? state.labels.map((l) => `<button type="button" class="chip on" data-l="${esc(l)}" aria-label="${esc(l)} 빼기">${esc(l)} ✕</button>`).join('')
+    : '<span class="none">레이블 상관없음</span>';
+  $('labelPresets').innerHTML = LABEL_PRESETS.map((l) => `<button type="button" class="chip${picked.has(l) ? ' on' : ''}" data-l="${esc(l)}" aria-pressed="${picked.has(l)}">${esc(l)}</button>`).join('');
+}
+
+function toggleLabel(l) {
+  l = l.trim();
+  if (!l) return;
+  state.labels = state.labels.includes(l) ? state.labels.filter((x) => x !== l) : [...state.labels, l];
+  save('dig.filters', state);
+  renderLabels();
+  renderLookup();
+}
+
 function syncInputs() {
   $('yearFrom').value = state.from;
   $('yearTo').value = state.to;
   $('lang').value = state.lang;
   $('market').value = state.market;
   for (const r of document.querySelectorAll('input[name=by]')) r.checked = r.value === state.genreMode;
+  $('labelYear').checked = state.labelYear;
   renderGenres();
+  renderLabels();
 }
 
 function toggleGenre(g) {
@@ -77,7 +96,8 @@ function renderLookup() {
   const infoHtml = info ? `
     <dl class="info">${info.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
       ${info.copyrights.map((c) => `<dt>저작권</dt><dd>${esc(c)}</dd>`).join('')}</dl>
-    ${info.labels.map((l) => `<p class="msg">레이블 검색 <b>label:"${esc(l.name)}"</b> → ${l.count == null ? '검색 오류' : l.count ? `${l.count.toLocaleString()}곡` : '0곡 (안 먹히거나 결과 없음)'}</p>`).join('')}` : '';
+    ${info.labels.map((l) => `<p class="msg">레이블 검색 <b>label:"${esc(l.name)}"</b> → ${l.count == null ? '검색 오류' : l.count ? `${l.count.toLocaleString()}곡` : '0곡 (안 먹히거나 결과 없음)'}
+      ${l.count ? `<button type="button" class="chip${state.labels.includes(l.name) ? ' on' : ''}" data-l="${esc(l.name)}">${state.labels.includes(l.name) ? '레이블 조건에 있음 ✓' : '레이블 조건에 추가'}</button>` : ''}</p>`).join('')}` : '';
   box.innerHTML = `<p class="msg">${esc(lookupState.title)}</p>` + infoHtml + lookupState.artists.map((a) => `
     <div class="lk"><b>${esc(a.name)}</b>${a.genres.length
       ? `<div class="chips">${a.genres.map((g) => `<button type="button" class="chip${picked.has(g) ? ' on' : ''}" data-g="${esc(g)}" aria-pressed="${picked.has(g)}">${esc(g)}</button>`).join('')}</div>`
@@ -159,8 +179,10 @@ function bindLookup() {
     }
   });
   $('lookupResult').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-g]');
-    if (b) toggleGenre(b.dataset.g);
+    const g = e.target.closest('[data-g]');
+    if (g) toggleGenre(g.dataset.g);
+    const l = e.target.closest('[data-l]');
+    if (l) toggleLabel(l.dataset.l);
   });
   $('genreOfNow').addEventListener('click', () => {
     if (!current) return;
@@ -194,6 +216,28 @@ function bindFilters() {
       save('dig.filters', state);
     });
   }
+  const onLabelClick = (e) => {
+    const b = e.target.closest('[data-l]');
+    if (b) toggleLabel(b.dataset.l);
+  };
+  $('pickedLabels').addEventListener('click', onLabelClick);
+  $('labelPresets').addEventListener('click', onLabelClick);
+  const addLabel = () => {
+    const l = $('labelInput').value.trim();
+    if (l && !state.labels.includes(l)) toggleLabel(l);
+    $('labelInput').value = '';
+  };
+  $('labelAdd').addEventListener('click', addLabel);
+  $('labelInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addLabel();
+    }
+  });
+  $('labelYear').addEventListener('change', () => {
+    state.labelYear = $('labelYear').checked;
+    save('dig.filters', state);
+  });
   const onGenreClick = (e) => {
     const b = e.target.closest('[data-g]');
     if (b) toggleGenre(b.dataset.g);
@@ -465,6 +509,7 @@ function toEntry(track, found) {
     url: track.external_urls?.spotify ?? `https://open.spotify.com/track/${track.id}`,
     genre: found.genre,
     by: found.by,
+    label: found.label ?? null,
     query: found.query,
     at: Date.now(),
   };
@@ -477,7 +522,7 @@ function renderHistory() {
       <li>
         <button type="button" class="item" data-i="${i}">
           ${h.image ? `<img src="${esc(h.image)}" alt="" width="48" height="48" loading="lazy">` : '<span class="noimg"></span>'}
-          <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.genre ? ` · ${h.by === 'text' ? `"${esc(h.genre)}" 글자` : esc(h.genre)}` : ''}</span></span>
+          <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.genre ? ` · ${h.by === 'text' ? `"${esc(h.genre)}" 글자` : esc(h.genre)}` : ''}${h.label ? ` · ${esc(h.label)}` : ''}</span></span>
         </button>
         <a href="${esc(h.url)}" target="_blank" rel="noopener" class="open" aria-label="Spotify에서 열기">↗</a>
       </li>`).join('')
@@ -554,7 +599,7 @@ async function dig(e) {
   const range = normalizeRange($('yearFrom').value, $('yearTo').value);
   try {
     const found = await findRandomTrack(
-      { range, genres: state.genres, genreMode: state.genreMode, lang: $('lang').value, market: $('market').value || undefined },
+      { range, genres: state.genres, genreMode: state.genreMode, labels: state.labels, labelYear: state.labelYear, lang: $('lang').value, market: $('market').value || undefined },
       sp.searchTracks,
       {
         limit: sp.SEARCH_LIMIT,
@@ -565,10 +610,11 @@ async function dig(e) {
       },
     );
     if (!found.track) {
-      const g = state.genres.length ? `"${state.genres.join('", "')}" 장르로 ` : '';
+      const g = [state.genres.length && `"${state.genres.join('", "')}" 장르`, state.labels.length && `"${state.labels.join('", "')}" 레이블`].filter(Boolean).join(' + ');
+      const gx = g ? `${g}로 ` : '';
       const msg = found.stats.filtered
-        ? `${range.from}~${range.to}년 ${g}검색은 되지만, 고른 언어에 맞는 곡이 없어요. 언어를 "상관없음"으로 바꿔 보세요.`
-        : `Spotify에 ${g}${range.from}~${range.to}년 곡이 하나도 없어요. 장르 이름 철자를 확인하세요 (Spotify 장르명, 영어).`;
+        ? `${gx}검색은 되지만, 고른 언어에 맞는 곡이 없어요. 언어를 "상관없음"으로 바꿔 보세요.`
+        : `Spotify에 ${gx}찾은 ${range.from}~${range.to}년 곡이 하나도 없어요. 장르·레이블 이름 철자를 확인하세요 (Spotify 표기와 같아야 해요).`;
       setStatus(msg, 'err');
       return;
     }

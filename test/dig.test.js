@@ -183,3 +183,29 @@ test('저작권 표기에서 레이블 이름 꺼내기', async () => {
   assert.equal(labelFromCopyright('© 1972-2016 Light In The Attic'), 'Light In The Attic');
   assert.equal(labelFromCopyright('℗ 2016'), null);
 });
+
+test('검색어: 레이블, 연도 없이', () => {
+  assert.equal(buildQuery({ seed: 'a', year: null, genre: null, label: 'Numero Group' }), 'a label:"Numero Group"');
+  assert.equal(buildQuery({ seed: '', year: 1970, genre: 'soul', label: 'Numero Group' }), 'year:1970 genre:"soul" label:"Numero Group"');
+});
+
+test('무작위 곡: 레이블을 고르면 기본은 연도 없이 무작위 글자 + 레이블로 찾는다', async () => {
+  const qs = [];
+  const r = await findRandomTrack({ range: { from: 1960, to: 1970 }, genres: [], labels: ['Numero Group'], lang: 'any' }, async (q) => {
+    qs.push(q);
+    return { total: 100, items: [track('rj', 'Take Me For a Little While')] };
+  }, { emptyYears: new Map() });
+  assert.equal(r.track.id, 'rj');
+  assert.equal(r.label, 'Numero Group');
+  assert.match(qs[0], /^\S+ label:"Numero Group"$/);
+  assert.ok(!qs[0].includes('year:'));
+});
+
+test('무작위 곡: 레이블 + 연도 조건 켜면 연도도 넣는다', async () => {
+  const qs = [];
+  await findRandomTrack({ range: { from: 2015, to: 2015 }, genres: [], labels: ['Numero Group'], labelYear: true, lang: 'any' }, async (q) => {
+    qs.push(q);
+    return { total: 1, items: [track('rj', 'x')] };
+  }, { emptyYears: new Map() });
+  assert.match(qs[0], /year:2015 label:"Numero Group"$/);
+});
