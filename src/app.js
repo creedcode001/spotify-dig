@@ -238,7 +238,7 @@ async function dig(e) {
       {
         limit: sp.SEARCH_LIMIT,
         seen: new Set(history.map((h) => h.id)),
-        onAttempt: ({ attempt }) => setStatus(`찾는 중… (${attempt}번째 시도)`),
+        onAttempt: () => setStatus('찾는 중…'),
       },
     );
     if (!found.track) {
@@ -250,7 +250,7 @@ async function dig(e) {
     save('dig.history', history);
     renderHistory();
     showNow(entry);
-    setStatus(found.attempts > 1 ? `${found.attempts}번 만에 찾았어요.` : '');
+    setStatus('');
   } catch (err) {
     setStatus(err.message || '알 수 없는 오류가 났어요.', 'err');
     if (err.status === 401) openSettings();

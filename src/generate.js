@@ -17,8 +17,12 @@ export async function findRandomTrack(opts, search, ctx = {}) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const year = pickYear(opts.range, rand);
     const genre = opts.genres?.length ? pick(opts.genres, rand) : null;
-    // 무작위 글자를 넣어 매번 다른 곡 묶음이 나오게 한다. 결과가 0이면 글자를 빼고 한 번 더.
-    const queries = [buildQuery({ seed: randomSeed(opts.lang, rand), year, genre }), buildQuery({ seed: '', year, genre }).trim()];
+    const plain = buildQuery({ seed: '', year, genre }).trim();
+    // 검색은 앞쪽 1000곡까지만 볼 수 있다. 장르 없이 연도만이면 곡이 훨씬 많아서
+    // 무작위 글자를 넣어 매번 다른 묶음이 나오게 한다. 언어를 골랐을 때도 그 언어 글자로 검색한다.
+    // 장르를 골랐으면 장르+연도만으로 대부분 1000곡 안이라 글자 없이 바로 찾는다.
+    const useSeed = !genre || (opts.lang && opts.lang !== 'any');
+    const queries = useSeed ? [buildQuery({ seed: randomSeed(opts.lang, rand), year, genre }), plain] : [plain];
 
     for (const q of queries) {
       onAttempt({ attempt, query: q });

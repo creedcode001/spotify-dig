@@ -75,6 +75,15 @@ test('무작위 곡: 결과 없는 검색은 건너뛰고, 본 곡과 언어 안
   assert.match(calls[0][0], /year:1970 genre:"funk"$/);
 });
 
+test('무작위 곡: 장르만 고르면 글자 없이 장르+연도로 검색', async () => {
+  const qs = [];
+  await findRandomTrack({ range: { from: 1975, to: 1975 }, genres: ['progressive rock'], lang: 'any' }, async (q) => {
+    qs.push(q);
+    return { total: 1, items: [track('a', 'Trixie-Dixie')] };
+  });
+  assert.deepEqual(qs, ['year:1975 genre:"progressive rock"']);
+});
+
 test('무작위 곡: 끝까지 못 찾으면 시도한 검색어를 돌려준다', async () => {
   const r = await findRandomTrack({ range: { from: 1950, to: 1960 }, genres: [], lang: 'any' }, async () => ({ total: 0, items: [] }));
   assert.equal(r.track, null);
