@@ -427,7 +427,9 @@ async function dig(e) {
       },
     );
     if (!found.track) {
-      setStatus(`조건에 맞는 곡을 못 찾았어요. 연도 범위를 넓히거나 장르·언어 조건을 줄여 보세요. (시도한 검색: ${found.tried.slice(-3).join(' / ')})`, 'err');
+      const { empty, filtered } = found.stats;
+      const why = [empty && `결과 없음 ${empty}번`, filtered && `언어·이미 뽑은 곡으로 걸러짐 ${filtered}번`].filter(Boolean).join(', ');
+      setStatus(`조건에 맞는 곡을 못 찾았어요 (${why}). 연도 범위를 넓히거나 장르·언어 조건을 줄여 보세요.`, 'err');
       return;
     }
     const entry = toEntry(found.track, found);

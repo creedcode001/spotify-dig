@@ -56,23 +56,22 @@ test('언어: 스페인어·포르투갈어·프랑스어 추정', () => {
   assert.ok(!matchesLanguage(track('1', 'Strange Brew'), 'es'));
 });
 
-test('무작위 곡: 결과 없는 검색은 건너뛰고, 본 곡과 언어 안 맞는 곡은 뺀다', async () => {
-  const calls = [];
-  const search = async (q, { offset }) => {
-    calls.push([q, offset]);
-    if (calls.length <= 2) return { total: 0, items: [] }; // 첫 시도: 글자 넣은 것, 뺀 것 모두 0
-    return { total: 3, items: [track('seen', 'Old'), track('kr', '서울'), track('new', 'New Day')] };
-  };
+test('언어: 흔한 영어 단어가 있는 영어 곡은 버리지 않는다', () => {
+  assert.ok(matchesLanguage(track('1', 'Do You Feel Like We Do', 'Frampton Comes Alive!'), 'en'));
+  assert.ok(matchesLanguage(track('1', 'Die Young'), 'en'));
+  assert.ok(matchesLanguage(track('1', 'La Grange', 'Tres Hombres'), 'en'));
+  assert.ok(matchesLanguage(track('1', 'Time of Joy, Time of Songs'), 'en'));
+});
+
+test('무작위 곡: 본 곡과 언어 안 맞는 곡은 뺀다', async () => {
+  const search = async () => ({ total: 3, items: [track('seen', 'Old'), track('kr', '서울'), track('new', 'New Day')] });
   const r = await findRandomTrack(
     { range: { from: 1970, to: 1970 }, genres: ['funk'], lang: 'en' },
     search,
-    { seen: new Set(['seen']), rand: seq(0) },
+    { seen: new Set(['seen']), rand: seq(0), emptyYears: new Map() },
   );
   assert.equal(r.track.id, 'new');
-  assert.equal(r.year, 1970);
   assert.equal(r.genre, 'funk');
-  assert.equal(r.attempts, 2);
-  assert.match(calls[0][0], /year:1970 genre:"funk"$/);
 });
 
 test('무작위 곡: 장르만 고르면 글자 없이 장르+연도로 검색', async () => {
@@ -80,12 +79,27 @@ test('무작위 곡: 장르만 고르면 글자 없이 장르+연도로 검색',
   await findRandomTrack({ range: { from: 1975, to: 1975 }, genres: ['progressive rock'], lang: 'any' }, async (q) => {
     qs.push(q);
     return { total: 1, items: [track('a', 'Trixie-Dixie')] };
-  });
+  }, { emptyYears: new Map() });
   assert.deepEqual(qs, ['year:1975 genre:"progressive rock"']);
 });
 
-test('무작위 곡: 끝까지 못 찾으면 시도한 검색어를 돌려준다', async () => {
-  const r = await findRandomTrack({ range: { from: 1950, to: 1960 }, genres: [], lang: 'any' }, async () => ({ total: 0, items: [] }));
+test('무작위 곡: 곡 없는 해는 다시 뽑지 않고, 마지막엔 범위 전체로 찾는다', async () => {
+  const qs = [];
+  // 1900~2026 중 1970년에만 곡이 있는 장르
+  const search = async (q) => {
+    qs.push(q);
+    return /year:1970 |year:1900-2026/.test(q) ? { total: 1, items: [track('p', 'Close to the Edge')] } : { total: 0, items: [] };
+  };
+  const r = await findRandomTrack({ range: { from: 1900, to: 2026 }, genres: ['progressive rock'], lang: 'any' }, search, { emptyYears: new Map() });
+  assert.equal(r.track.id, 'p');
+  const yearQs = qs.filter((q) => !q.includes('1900-2026'));
+  assert.equal(new Set(yearQs).size, yearQs.length, '같은 빈 해를 두 번 검색하지 않음');
+  assert.ok(qs.length <= 9);
+});
+
+test('무작위 곡: 끝까지 못 찾으면 시도한 검색어와 이유를 돌려준다', async () => {
+  const r = await findRandomTrack({ range: { from: 1950, to: 1960 }, genres: [], lang: 'any' }, async () => ({ total: 0, items: [] }), { emptyYears: new Map() });
   assert.equal(r.track, null);
   assert.ok(r.tried.length > 0);
+  assert.ok(r.stats.empty > 0);
 });

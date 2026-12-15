@@ -2,44 +2,91 @@
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
 import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js';
 
-export const MAX_ATTEMPTS = 12;
+// 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
+export const YEAR_ATTEMPTS = 8;
+const PAGES_PER_QUERY = 2;
+
+// "이 장르는 이 해에 곡이 없다"를 기억해서 다시 뽑지 않는다 (페이지를 새로 열면 초기화).
+// 예: 1900~2026에서 progressive rock을 찾을 때 1940년 같은 해를 계속 뽑는 낭비를 막는다.
+const sharedEmptyYears = new Map();
+
+function pickUsableYear(range, empties, rand) {
+  const span = range.to - range.from + 1;
+  if (empties.size >= span) return null;
+  for (let i = 0; i < 30; i++) {
+    const y = pickYear(range, rand);
+    if (!empties.has(y)) return y;
+  }
+  // 거의 다 비었으면 남은 해 중에서 고른다
+  const left = [];
+  for (let y = range.from; y <= range.to; y++) if (!empties.has(y)) left.push(y);
+  return left.length ? pick(left, rand) : null;
+}
 
 /**
  * @param {object} opts  { range: {from,to}, genres: string[], lang, market }
  * @param {Function} search  (q, {offset, market}) => Promise<{ total, items }>
- * @param {object} ctx  { limit, seen: Set<id>, rand, onAttempt(info) }
- * @returns {Promise<{ track, query, year, genre, attempts } | { track: null, tried: string[] }>}
+ * @param {object} ctx  { limit, seen: Set<id>, rand, onAttempt(info), emptyYears: Map }
+ * @returns {Promise<{ track, query, genre } | { track: null, tried: string[], stats: {empty, filtered} }>}
  */
 export async function findRandomTrack(opts, search, ctx = {}) {
-  const { limit = 10, seen = new Set(), rand = Math.random, onAttempt = () => {} } = ctx;
+  const { limit = 10, seen = new Set(), rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears } = ctx;
   const tried = [];
+  const stats = { empty: 0, filtered: 0 }; // 결과 0개였던 검색 / 결과는 있었지만 언어·중복으로 걸러진 검색
+  const fits = (items) => items.filter((t) => t?.id && !seen.has(t.id) && matchesLanguage(t, opts.lang));
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const year = pickYear(opts.range, rand);
-    const genre = opts.genres?.length ? pick(opts.genres, rand) : null;
-    const plain = buildQuery({ seed: '', year, genre }).trim();
-    // 검색은 앞쪽 1000곡까지만 볼 수 있다. 장르 없이 연도만이면 곡이 훨씬 많아서
-    // 무작위 글자를 넣어 매번 다른 묶음이 나오게 한다. 언어를 골랐을 때도 그 언어 글자로 검색한다.
-    // 장르를 골랐으면 장르+연도만으로 대부분 1000곡 안이라 글자 없이 바로 찾는다.
-    const useSeed = !genre || (opts.lang && opts.lang !== 'any');
-    const queries = useSeed ? [buildQuery({ seed: randomSeed(opts.lang, rand), year, genre }), plain] : [plain];
-
-    for (const q of queries) {
-      onAttempt({ attempt, query: q });
-      tried.push(q);
-      const first = await search(q, { offset: 0, market: opts.market });
-      if (!first.total) continue;
-
+  // 검색어 하나로 찾아 보기. 결과가 있으면 무작위 위치의 페이지를 최대 2번 본다.
+  async function tryQuery(q) {
+    tried.push(q);
+    onAttempt({ query: q });
+    const first = await search(q, { offset: 0, market: opts.market });
+    if (!first.total || !first.items.length) {
+      stats.empty++;
+      return { empty: true };
+    }
+    for (let i = 0; i < PAGES_PER_QUERY; i++) {
       const offset = pickOffset(first.total, limit, rand);
       // Spotify가 알려준 전체 개수가 실제보다 클 때가 있어서, 빈 페이지면 첫 페이지로 대신한다
       const page = offset === 0 ? first : await search(q, { offset, market: opts.market });
-      const fits = (items) => items.filter((t) => t?.id && !seen.has(t.id) && matchesLanguage(t, opts.lang));
       const candidates = fits(page.items).length ? fits(page.items) : fits(first.items);
-      if (candidates.length) {
-        return { track: pick(candidates, rand), query: q, year, genre, attempts: attempt };
-      }
-      break; // 결과는 있었지만 언어·중복으로 걸러짐 → 다른 연도·글자로 새로 시도
+      if (candidates.length) return { track: pick(candidates, rand) };
+      if (offset === 0) break; // 결과가 한 페이지뿐이면 더 볼 게 없다
+    }
+    stats.filtered++;
+    return {};
+  }
+
+  const genres = opts.genres?.length ? opts.genres : [null];
+  const useSeedFor = (genre) => !genre || (opts.lang && opts.lang !== 'any');
+
+  // 1) 연도를 고르게 하나씩 뽑아서 찾기 (옛날 곡이 최근 곡에 묻히지 않게)
+  for (let attempt = 1; attempt <= YEAR_ATTEMPTS; attempt++) {
+    const genre = pick(genres, rand);
+    const key = `${genre ?? ''}|${opts.market ?? ''}`;
+    if (!emptyYears.has(key)) emptyYears.set(key, new Set());
+    const empties = emptyYears.get(key);
+    const year = pickUsableYear(opts.range, empties, rand);
+    if (year == null) continue; // 이 장르는 범위 안 모든 해가 비어 있음
+
+    const plain = buildQuery({ seed: '', year, genre }).trim();
+    // 검색은 앞쪽 1000곡까지만 볼 수 있다. 장르 없이 연도만이면 곡이 훨씬 많아서
+    // 무작위 글자를 넣어 매번 다른 묶음이 나오게 한다. 언어를 골랐을 때도 그 언어 글자로 검색한다.
+    const queries = useSeedFor(genre) ? [buildQuery({ seed: randomSeed(opts.lang, rand), year, genre }), plain] : [plain];
+    for (const q of queries) {
+      const r = await tryQuery(q);
+      if (r.track) return { track: r.track, query: q, genre };
+      if (!r.empty) break; // 결과는 있었지만 걸러짐 → 다른 연도로
+      if (q === plain) empties.add(year); // 장르+연도만으로도 0개 → 이 해는 다시 뽑지 않음
     }
   }
-  return { track: null, tried };
+
+  // 2) 그래도 못 찾으면 범위 전체를 한 번에 검색 (곡이 있는 해에서 반드시 나온다)
+  const { from, to } = opts.range;
+  const years = from === to ? from : `${from}-${to}`;
+  for (const genre of genres.slice().sort(() => rand() - 0.5).slice(0, 3)) {
+    const q = buildQuery({ seed: '', year: years, genre }).trim();
+    const r = await tryQuery(q);
+    if (r.track) return { track: r.track, query: q, genre };
+  }
+  return { track: null, tried, stats };
 }

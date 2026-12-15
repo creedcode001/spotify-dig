@@ -79,12 +79,13 @@ const SCRIPT_TESTS = {
   other: /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Greek}\p{Script=Thai}\p{Script=Devanagari}]/u,
 };
 
+// 영어 제목에도 흔한 단어(do, die, me, o, im, lo 등)는 넣지 않는다. 영어 곡을 잘못 버리게 된다.
 const STOPWORDS = {
-  es: ['el', 'los', 'las', 'que', 'mi', 'tu', 'y', 'con', 'por', 'para', 'amor', 'corazón', 'una', 'del', 'te', 'quiero', 'noche', 'vida'],
-  pt: ['o', 'os', 'que', 'meu', 'minha', 'você', 'não', 'com', 'pra', 'amor', 'coração', 'uma', 'do', 'da', 'samba', 'saudade'],
+  es: ['el', 'los', 'las', 'que', 'mi', 'tu', 'y', 'con', 'por', 'para', 'amor', 'corazón', 'una', 'del', 'quiero', 'noche', 'vida'],
+  pt: ['os', 'que', 'meu', 'minha', 'você', 'não', 'pra', 'amor', 'coração', 'uma', 'samba', 'saudade', 'eu', 'nao'],
   fr: ['le', 'les', 'et', 'je', 'mon', 'ma', 'pour', 'avec', 'une', 'des', 'du', 'chanson', 'amour', 'est', 'dans', 'sur', 'pas'],
-  de: ['der', 'die', 'das', 'und', 'ich', 'du', 'ein', 'eine', 'nicht', 'mit', 'liebe', 'mein', 'ist', 'auf', 'im'],
-  it: ['il', 'lo', 'gli', 'di', 'che', 'mio', 'mia', 'non', 'per', 'con', 'una', 'amore', 'canzone', 'sei', 'nel'],
+  de: ['der', 'das', 'und', 'ich', 'ein', 'eine', 'nicht', 'mit', 'liebe', 'mein', 'ist', 'auf', 'dem', 'den'],
+  it: ['il', 'gli', 'di', 'che', 'mio', 'mia', 'non', 'per', 'una', 'amore', 'canzone', 'nel', 'della'],
 };
 // 언어마다 거의 그 언어에만 나오는 글자
 const MARKS = { es: /[ñ¿¡]/i, pt: /[ãõ]/i, fr: /[œ]|[èêë]/i, de: /[ßäöü]/i, it: /[ìò]/i };
@@ -128,8 +129,9 @@ export function matchesLanguage(track, lang) {
   const scores = latinScores(main);
   const best = Math.max(...Object.values(scores));
   if (lang === 'en') {
-    // 영어: 다른 알파벳 언어 흔적이 없고, 악센트 글자가 없을 것
-    return best === 0 && !/[À-ÿ]/.test(main);
+    // 영어: 악센트 글자가 없고, 다른 언어 단서가 2개 이상 겹치지 않을 것
+    // (단서 하나는 "La Grange", "El Paso"처럼 영어 곡에도 흔해서 봐준다)
+    return best < 2 && !/[À-ÿ]/.test(main);
   }
   // 스페인어 등: 그 언어 점수가 1 이상이고 가장 높을 것
   return scores[lang] > 0 && scores[lang] === best;
