@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=9';
-import { GENRE_GROUPS } from './genres.js?v=9';
-import { findRandomTrack } from './generate.js?v=9';
-import * as sp from './spotify.js?v=9';
+import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=10';
+import { GENRE_GROUPS } from './genres.js?v=10';
+import { findRandomTrack } from './generate.js?v=10';
+import * as sp from './spotify.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

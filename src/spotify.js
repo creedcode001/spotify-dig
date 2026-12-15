@@ -159,9 +159,14 @@ async function api(path, params = {}, init = {}, retried = false) {
     throw new SpotifyError('Spotify에 연결하지 못했어요. 인터넷 연결을 확인하세요.');
   }
   if (res.ok) {
-    // 재생 조작은 내용 없이(204) 끝난다
+    // 재생 조작은 보통 내용 없이(204) 끝나는데, Spotify가 가끔 JSON이 아닌 글자(요청 번호 등)를
+    // 돌려준다. 성공한 응답이니 읽을 수 없으면 그냥 "내용 없음"으로 본다.
     const text = await res.text();
-    return text ? JSON.parse(text) : null;
+    try {
+      return text ? JSON.parse(text) : null;
+    } catch {
+      return null;
+    }
   }
   if (res.status === 401 && !retried) return api(path, params, init, 'auth');
   if (res.status === 429 && !retried) {
