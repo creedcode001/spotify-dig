@@ -1,0 +1,21 @@
+# Dig — Spotify 무작위 곡 디깅
+
+조건(연도 범위·장르·언어·마켓) 안에서 Spotify 곡을 무작위로 뽑아 바로 들어보는 웹페이지.
+서버 없이 브라우저에서만 동작한다.
+
+## 처음 설정 (한 번만)
+1. https://developer.spotify.com/dashboard 에서 **Create app** (앱 만드는 계정은 Spotify 프리미엄이어야 함)
+2. Redirect URI: 페이지 주소 그대로 (예: `https://creedcode001.github.io/spotify-dig/`). APIs used: **Web API**
+3. 앱의 **Client ID**를 페이지 `설정`에 붙여 넣고 `Spotify 로그인`
+
+## 동작 방식
+- 범위 안에서 연도 하나를 고르게 뽑고, 무작위 글자 + `year:` + `genre:` 조건으로 검색한 뒤 결과 중 무작위 위치의 곡을 고른다.
+- 결과가 없거나 조건(언어, 이미 뽑은 곡)에 걸리면 다른 연도·글자로 최대 12번 다시 찾는다.
+- 언어는 Spotify에 정보가 없어서 제목·앨범명 글자로 짐작한다.
+- 재생은 페이지 안의 Spotify 플레이어(임베드). 브라우저에서 Spotify에 로그인돼 있으면 전체 곡이 재생된다.
+- 뽑은 곡 기록은 그 브라우저(localStorage)에만 저장된다.
+
+## 개발
+- 파일: `index.html`, `style.css`, `src/` (`dig.js` 순수 로직, `generate.js` 뽑기, `spotify.js` 로그인·검색, `app.js` 화면)
+- 테스트: `npm test` (Node 20+, 설치할 것 없음)
+- 로컬 실행: `npm start` → http://localhost:5173 (Spotify Redirect URI에 `http://127.0.0.1:5173/`도 추가하고 그 주소로 열기)

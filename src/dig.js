@@ -1,0 +1,150 @@
+// 순수 로직: 검색어 만들기, 연도 고르기, 언어 판정.
+// 브라우저와 Node 테스트에서 똑같이 돌아가도록 외부 의존성 없이 쓴다.
+
+export const MIN_YEAR = 1900;
+export const thisYear = () => new Date().getFullYear();
+
+// rand: 0 이상 1 미만을 돌려주는 함수. 테스트에서 고정값을 넣을 수 있게 인자로 받는다.
+export function randInt(min, max, rand = Math.random) {
+  return min + Math.floor(rand() * (max - min + 1));
+}
+
+export function pick(list, rand = Math.random) {
+  return list[Math.floor(rand() * list.length)];
+}
+
+// 사용자가 넣은 연도 범위를 바로잡는다. 비었으면 전체 기간, 거꾸로 넣으면 뒤집는다.
+export function normalizeRange(from, to, now = thisYear()) {
+  const clamp = (y, fallback) => {
+    const n = Number.parseInt(y, 10);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(Math.max(n, MIN_YEAR), now);
+  };
+  let a = clamp(from, MIN_YEAR);
+  let b = clamp(to, now);
+  if (a > b) [a, b] = [b, a];
+  return { from: a, to: b };
+}
+
+// 범위 안에서 연도 하나를 고른다.
+// 범위 전체(year:1930-2010)로 검색하면 최근의 인기곡 쪽으로 쏠리기 때문에,
+// 매번 연도 하나를 고르게 뽑아서 옛날 곡도 같은 비율로 나오게 한다.
+export function pickYear(range, rand = Math.random) {
+  return randInt(range.from, range.to, rand);
+}
+
+// 언어별 검색 단어. 무작위 글자 하나로 검색하되, 언어를 고르면
+// 그 언어에서 흔한 글자·단어로 검색해서 맞는 곡이 나올 확률을 높인다.
+const LATIN = 'abcdefghijklmnopqrstuvwxyz'.split('');
+const SEEDS = {
+  any: LATIN,
+  en: [...LATIN, 'the', 'love', 'you', 'my', 'me', 'night', 'day', 'baby', 'time', 'heart', 'blue', 'man', 'girl', 'home'],
+  ko: '가나다라마바사아자차카타파하사랑나너우리밤별꿈눈비바람마음하늘'.split(''),
+  ja: 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわを'.split(''),
+  zh: '我你他的爱心月夜花风雨天人歌梦情'.split(''),
+  ru: 'абвгдежзиклмнопрстуфхцчшэюя'.split(''),
+  es: ['de', 'la', 'el', 'que', 'mi', 'tu', 'amor', 'los', 'por', 'con', 'corazón', 'noche', 'vida'],
+  pt: ['de', 'que', 'meu', 'você', 'amor', 'não', 'samba', 'coração', 'dia', 'minha'],
+  fr: ['le', 'la', 'les', 'de', 'et', 'je', 'tu', 'mon', 'amour', 'pour', 'chanson', "c'est"],
+  de: ['der', 'die', 'das', 'und', 'ich', 'du', 'ein', 'nicht', 'liebe', 'mein'],
+  it: ['il', 'la', 'di', 'che', 'amore', 'mio', 'non', 'per', 'canzone', 'una'],
+};
+
+export function randomSeed(lang, rand = Math.random) {
+  return pick(SEEDS[lang] ?? SEEDS.any, rand);
+}
+
+// Spotify 검색어. genre에 공백이 있으면 따옴표로 묶어야 한 장르로 인식된다.
+export function buildQuery({ seed, year, genre }) {
+  const parts = [seed, `year:${year}`];
+  if (genre) parts.push(`genre:"${genre.replaceAll('"', '')}"`);
+  return parts.join(' ');
+}
+
+// Spotify 검색은 offset + limit이 1000을 넘을 수 없다.
+export const MAX_OFFSET_END = 1000;
+export function pickOffset(total, limit, rand = Math.random) {
+  const last = Math.min(total, MAX_OFFSET_END) - limit;
+  return last <= 0 ? 0 : randInt(0, last, rand);
+}
+
+// ---- 언어 판정 ----
+// Spotify에는 곡의 언어 정보가 없다. 제목·앨범·아티스트 이름에 쓰인 글자로 짐작한다.
+// 글자가 다른 언어(한·일·중·러 등)는 잘 맞고, 알파벳을 같이 쓰는 언어끼리는 대략만 맞는다.
+const SCRIPT_TESTS = {
+  ko: /\p{Script=Hangul}/u,
+  ja: /[\p{Script=Hiragana}\p{Script=Katakana}]/u,
+  han: /\p{Script=Han}/u,
+  ru: /\p{Script=Cyrillic}/u,
+  other: /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Greek}\p{Script=Thai}\p{Script=Devanagari}]/u,
+};
+
+const STOPWORDS = {
+  es: ['el', 'los', 'las', 'que', 'mi', 'tu', 'y', 'con', 'por', 'para', 'amor', 'corazón', 'una', 'del', 'te', 'quiero', 'noche', 'vida'],
+  pt: ['o', 'os', 'que', 'meu', 'minha', 'você', 'não', 'com', 'pra', 'amor', 'coração', 'uma', 'do', 'da', 'samba', 'saudade'],
+  fr: ['le', 'les', 'et', 'je', 'mon', 'ma', 'pour', 'avec', 'une', 'des', 'du', 'chanson', 'amour', 'est', 'dans', 'sur', 'pas'],
+  de: ['der', 'die', 'das', 'und', 'ich', 'du', 'ein', 'eine', 'nicht', 'mit', 'liebe', 'mein', 'ist', 'auf', 'im'],
+  it: ['il', 'lo', 'gli', 'di', 'che', 'mio', 'mia', 'non', 'per', 'con', 'una', 'amore', 'canzone', 'sei', 'nel'],
+};
+// 언어마다 거의 그 언어에만 나오는 글자
+const MARKS = { es: /[ñ¿¡]/i, pt: /[ãõ]/i, fr: /[œ]|[èêë]/i, de: /[ßäöü]/i, it: /[ìò]/i };
+
+function words(text) {
+  return text.toLowerCase().split(/[^\p{L}']+/u).filter(Boolean);
+}
+
+// 문장 하나가 어떤 언어로 보이는지 점수를 매긴다.
+export function latinScores(text) {
+  const ws = new Set(words(text));
+  const scores = {};
+  for (const [lang, list] of Object.entries(STOPWORDS)) {
+    let s = list.filter((w) => ws.has(w)).length;
+    if (MARKS[lang].test(text)) s += 2;
+    scores[lang] = s;
+  }
+  return scores;
+}
+
+export function detectScript(text) {
+  if (SCRIPT_TESTS.ko.test(text)) return 'ko';
+  if (SCRIPT_TESTS.ja.test(text)) return 'ja';
+  if (SCRIPT_TESTS.han.test(text)) return 'zh';
+  if (SCRIPT_TESTS.ru.test(text)) return 'ru';
+  if (SCRIPT_TESTS.other.test(text)) return 'other';
+  return 'latin';
+}
+
+// track: { name, album: { name }, artists: [{ name }] }
+export function matchesLanguage(track, lang) {
+  if (!lang || lang === 'any') return true;
+  // 제목과 앨범명이 언어를 가장 잘 드러낸다. 아티스트 이름은 외국어 곡도 영어 이름이 많아 보조로만 쓴다.
+  const main = `${track.name ?? ''} ${track.album?.name ?? ''}`;
+  const all = `${main} ${(track.artists ?? []).map((a) => a.name).join(' ')}`;
+  const script = detectScript(all);
+
+  if (['ko', 'ja', 'zh', 'ru'].includes(lang)) return script === lang;
+  if (script !== 'latin') return false;
+
+  const scores = latinScores(main);
+  const best = Math.max(...Object.values(scores));
+  if (lang === 'en') {
+    // 영어: 다른 알파벳 언어 흔적이 없고, 악센트 글자가 없을 것
+    return best === 0 && !/[À-ÿ]/.test(main);
+  }
+  // 스페인어 등: 그 언어 점수가 1 이상이고 가장 높을 것
+  return scores[lang] > 0 && scores[lang] === best;
+}
+
+export const LANGUAGES = [
+  ['any', '상관없음'],
+  ['en', '영어 (추정)'],
+  ['ko', '한국어'],
+  ['ja', '일본어'],
+  ['zh', '중국어'],
+  ['ru', '러시아어 (키릴 문자)'],
+  ['es', '스페인어 (추정)'],
+  ['pt', '포르투갈어 (추정)'],
+  ['fr', '프랑스어 (추정)'],
+  ['de', '독일어 (추정)'],
+  ['it', '이탈리아어 (추정)'],
+];

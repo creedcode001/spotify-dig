@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dig — 무작위 곡 디깅</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Dig</h1>
+  <p class="sub">조건 안에서 무작위 곡을 꺼내 듣는 디깅 도구</p>
+  <button id="settingsBtn" class="ghost" type="button">설정</button>
+</header>
+
+<main>
+  <section class="panel" aria-label="조건">
+    <form id="filters">
+      <fieldset>
+        <legend>시기</legend>
+        <div class="years">
+          <label>부터 <input id="yearFrom" type="number" inputmode="numeric" min="1900" placeholder="1900"></label>
+          <span>~</span>
+          <label>까지 <input id="yearTo" type="number" inputmode="numeric" min="1900" placeholder="올해"></label>
+        </div>
+        <div id="yearPresets" class="chips"></div>
+        <p class="hint">범위 안에서 매번 연도 하나를 고르게 뽑아요. 옛날 곡이 최근 곡에 묻히지 않게 하려는 거예요.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>장르</legend>
+        <div id="pickedGenres" class="chips picked"></div>
+        <div class="add">
+          <input id="genreInput" list="genreList" placeholder="장르 직접 입력 (예: progressive rock)" autocomplete="off">
+          <button id="genreAdd" type="button">추가</button>
+        </div>
+        <datalist id="genreList"></datalist>
+        <details>
+          <summary>목록에서 고르기</summary>
+          <div id="genreGroups"></div>
+        </details>
+        <p class="hint">여러 개 고르면 뽑을 때마다 그중 하나로 찾아요. 비워 두면 장르 상관없음. 이름은 Spotify 장르명(영어)이어야 해요.</p>
+      </fieldset>
+
+      <fieldset class="row2">
+        <label>언어
+          <select id="lang"></select>
+        </label>
+        <label>마켓
+          <select id="market"></select>
+        </label>
+        <p class="hint">언어는 제목·앨범명 글자로 짐작해요. 한·일·중·러는 정확하고, 알파벳 쓰는 언어끼리는 대략이에요. 마켓은 "그 나라에서 재생 가능한 곡"이라는 뜻으로 언어와는 상관없어요.</p>
+      </fieldset>
+
+      <button id="digBtn" class="dig" type="submit">무작위 곡 뽑기</button>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section class="stage" aria-label="플레이어">
+    <div id="now" class="now" hidden>
+      <div class="meta">
+        <p id="nowTitle" class="title"></p>
+        <p id="nowSub" class="by"></p>
+        <p id="nowWhy" class="why"></p>
+      </div>
+      <div class="links">
+        <a id="openApp" class="btn">Spotify 앱에서 열기</a>
+        <a id="openWeb" class="btn ghost" target="_blank" rel="noopener">웹에서 열기</a>
+        <button id="copyLink" class="ghost" type="button">링크 복사</button>
+      </div>
+    </div>
+    <div id="player" class="player"><p class="empty">조건을 정하고 <b>무작위 곡 뽑기</b>를 누르세요.</p></div>
+    <label class="auto"><input id="autoplay" type="checkbox" checked> 뽑으면 바로 재생</label>
+
+    <div class="historyHead">
+      <h2>기록 <span id="historyCount"></span></h2>
+      <button id="clearHistory" class="ghost small" type="button">기록 지우기</button>
+    </div>
+    <ol id="history" class="history"></ol>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" class="settings">
+    <h2>Spotify 연결</h2>
+    <ol class="steps">
+      <li><a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify 개발자 대시보드</a>에서 <b>Create app</b>을 누르세요. (앱 만드는 계정이 프리미엄이어야 해요)</li>
+      <li>Redirect URI에 아래 주소를 그대로 넣고, <b>Web API</b>에 체크하세요.
+        <div class="copyrow"><code id="redirectUri"></code><button id="copyRedirect" type="button" class="ghost small">복사</button></div>
+      </li>
+      <li>만든 앱의 <b>Client ID</b>를 복사해 아래에 붙여 넣으세요. (공개돼도 되는 값이에요)</li>
+    </ol>
+    <label>Client ID <input id="clientId" autocomplete="off" spellcheck="false"></label>
+    <p id="loginState" class="hint"></p>
+    <div class="links">
+      <button id="loginBtn" type="button">Spotify 로그인</button>
+      <button id="logoutBtn" type="button" class="ghost">로그아웃</button>
+      <button value="close" class="ghost">닫기</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  // Spotify 플레이어 API가 먼저 준비돼도 놓치지 않도록 받아 둔다
+  window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
+</script>
+<script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
