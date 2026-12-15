@@ -1,6 +1,6 @@
 // 조건에 맞는 무작위 곡 하나 찾기.
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
-import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=22';
+import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=23';
 
 // 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
 export const YEAR_ATTEMPTS = 8;

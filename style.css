@@ -145,3 +145,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .ext { align-items: center; width: 100%; }
 .ext > span { font-size: 13px; color: var(--mute); margin-right: 2px; }
 .btn.small { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.pl { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; align-items: center; }
+.pl select { flex: 1 1 200px; width: auto; }
+.pl .hint { flex-basis: 100%; margin: 0; }
+.pl .hint:empty { display: none; }
+.rRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; margin-top: 6px; }
+.rRow .digAgain { margin: 0; }
+.rRow .plAdd { min-height: 52px; }

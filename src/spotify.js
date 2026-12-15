@@ -7,6 +7,8 @@ const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const API = 'https://api.spotify.com/v1';
 // 내 Spotify 앱(노트북·휴대폰)의 재생을 보고 조작하는 권한. 검색만 할 때는 필요 없다.
 export const PLAYER_SCOPES = ['user-read-playback-state', 'user-modify-playback-state'];
+// 내 재생목록을 읽고, 만들고, 곡을 담는 권한
+export const PLAYLIST_SCOPES = ['playlist-read-private', 'playlist-modify-private', 'playlist-modify-public'];
 
 const KEY = { clientId: 'dig.clientId', token: 'dig.token', verifier: 'dig.verifier', state: 'dig.state' };
 
@@ -49,10 +51,12 @@ function saveToken(json, oldRefresh) {
 
 export const isLoggedIn = () => Boolean(readToken()?.refresh);
 // 앱 재생 권한까지 받았는지. 예전에 검색 권한만으로 로그인했다면 다시 로그인해야 한다.
-export const canControlPlayer = () => {
+const hasScopes = (list) => {
   const granted = (readToken()?.scope ?? '').split(' ');
-  return PLAYER_SCOPES.every((sc) => granted.includes(sc));
+  return list.every((sc) => granted.includes(sc));
 };
+export const canControlPlayer = () => hasScopes(PLAYER_SCOPES);
+export const canEditPlaylists = () => hasScopes(PLAYLIST_SCOPES);
 export const logout = () => store.set(KEY.token, null);
 
 function randomString(n) {
@@ -79,7 +83,7 @@ export async function login() {
     redirect_uri: redirectUri(),
     code_challenge_method: 'S256',
     code_challenge: await sha256base64url(verifier),
-    scope: PLAYER_SCOPES.join(' '),
+    scope: [...PLAYER_SCOPES, ...PLAYLIST_SCOPES].join(' '),
     state,
   });
   location.assign(`${AUTH_URL}?${params}`);
@@ -219,4 +223,45 @@ export const getArtist = (id) => api(`/artists/${encodeURIComponent(id)}`);
 export async function countTracks(q) {
   const json = await api('/search', { q, type: 'track', limit: 1 });
   return json.tracks?.total ?? 0;
+}
+
+// ---- 재생목록 ----
+// 2026년 2월 변경으로 재생목록 쓰기 주소가 바뀌었다(/playlists/{id}/items, /me/playlists).
+// 혹시 예전 주소만 되는 경우를 대비해, 새 주소가 없다고(404·405) 하면 예전 주소로 한 번 더 시도한다.
+const notThere = (e) => e.status === 404 || e.status === 405;
+
+export const getMe = () => api('/me');
+
+// 내가 곡을 담을 수 있는 재생목록(내 것 + 공동 작업)
+export async function getMyPlaylists() {
+  const me = await getMe();
+  const out = [];
+  for (let offset = 0; offset < 200; offset += 50) {
+    const page = await api('/me/playlists', { limit: 50, offset });
+    const items = (page?.items ?? []).filter(Boolean);
+    out.push(...items);
+    if (!page?.next || !items.length) break;
+  }
+  return out.filter((p) => p.owner?.id === me.id || p.collaborative);
+}
+
+export async function createPlaylist(name, description) {
+  const body = { name, description, public: false };
+  try {
+    return await api('/me/playlists', {}, { method: 'POST', body });
+  } catch (e) {
+    if (!notThere(e)) throw e;
+    const me = await getMe();
+    return api(`/users/${encodeURIComponent(me.id)}/playlists`, {}, { method: 'POST', body });
+  }
+}
+
+export async function addToPlaylist(playlistId, uri) {
+  const path = `/playlists/${encodeURIComponent(playlistId)}`;
+  try {
+    return await api(`${path}/items`, {}, { method: 'POST', body: { uris: [uri] } });
+  } catch (e) {
+    if (!notThere(e)) throw e;
+    return api(`${path}/tracks`, {}, { method: 'POST', body: { uris: [uri] } });
+  }
 }

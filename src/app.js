@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=22';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=22';
-import { findRandomTrack } from './generate.js?v=22';
-import * as sp from './spotify.js?v=22';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=23';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=23';
+import { findRandomTrack } from './generate.js?v=23';
+import * as sp from './spotify.js?v=23';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -561,6 +561,92 @@ function bindRemote() {
   document.addEventListener('visibilitychange', () => !document.hidden && poll());
 }
 
+// ---- 재생목록에 담기 ----
+// 담을 곳: 고른 재생목록. 처음엔 'Dig' 재생목록을 새로 만들어 기억해 둔다.
+let plId = load('dig.playlistId', '');
+let plName = load('dig.playlistName', '');
+let plAdded = load('dig.plAdded', {}); // { [재생목록 id]: [곡 id...] } 같은 곡을 두 번 담지 않게
+let plLoaded = false;
+let plBusy = false;
+
+function renderPlaylistButtons() {
+  const ok = sp.canEditPlaylists();
+  for (const b of document.querySelectorAll('.plAdd')) {
+    b.disabled = plBusy;
+    b.textContent = plBusy ? '담는 중…' : !ok && sp.isLoggedIn() ? '재생목록 권한 받기' : current && (plAdded[plId] ?? []).includes(current.id) ? '담음 ✓' : '재생목록에 담기';
+  }
+}
+
+async function loadPlaylists() {
+  if (plLoaded || !sp.canEditPlaylists()) return;
+  plLoaded = true;
+  try {
+    const lists = await sp.getMyPlaylists();
+    const opts = [['', 'Dig (새로 만들기)'], ...lists.map((p) => [p.id, p.name])];
+    if (plId && !lists.some((p) => p.id === plId)) opts.push([plId, plName || '(저장해 둔 재생목록)']);
+    $('plSelect').innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+    $('plSelect').value = plId;
+  } catch (err) {
+    plLoaded = false;
+    $('plNote').textContent = `재생목록을 못 불러왔어요: ${err.message}`;
+  }
+}
+
+async function addCurrentToPlaylist() {
+  if (!current || plBusy) return;
+  if (!sp.canEditPlaylists()) {
+    $('plNote').textContent = '재생목록에 담으려면 권한이 필요해요. Spotify 로그인 화면으로 이동해요…';
+    return sp.login().catch((err) => ($('plNote').textContent = err.message));
+  }
+  const target = $('plSelect').value;
+  if (target && (plAdded[target] ?? []).includes(current.id)) {
+    $('plNote').textContent = '이미 담은 곡이에요.';
+    return;
+  }
+  plBusy = true;
+  renderPlaylistButtons();
+  try {
+    let id = target;
+    let name = $('plSelect').selectedOptions[0]?.textContent ?? '';
+    if (!id) {
+      const created = await sp.createPlaylist('Dig', 'Dig에서 무작위로 찾은 곡');
+      id = created.id;
+      name = created.name ?? 'Dig';
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = name;
+      $('plSelect').append(opt);
+      $('plSelect').value = id;
+    }
+    await sp.addToPlaylist(id, current.uri);
+    plId = id;
+    plName = name;
+    plAdded[id] = [...(plAdded[id] ?? []), current.id].slice(-2000);
+    save('dig.playlistId', plId);
+    save('dig.playlistName', plName);
+    save('dig.plAdded', plAdded);
+    $('plNote').textContent = `"${name}"에 담았어요.`;
+  } catch (err) {
+    $('plNote').textContent = `담지 못했어요: ${err.message}`;
+  } finally {
+    plBusy = false;
+    renderPlaylistButtons();
+  }
+}
+
+function bindPlaylist() {
+  for (const b of document.querySelectorAll('.plAdd')) b.addEventListener('click', addCurrentToPlaylist);
+  $('plSelect').addEventListener('focus', loadPlaylists);
+  $('plSelect').addEventListener('pointerdown', loadPlaylists);
+  $('plSelect').addEventListener('change', () => {
+    plId = $('plSelect').value;
+    plName = $('plSelect').selectedOptions[0]?.textContent ?? '';
+    save('dig.playlistId', plId);
+    save('dig.playlistName', plName);
+    renderPlaylistButtons();
+  });
+}
+
 // ---- 기록 ----
 const MAX_HISTORY = 500;
 const RECENT = 30;
@@ -632,6 +718,8 @@ function showNow(h, play = true) {
   $('extBandcamp').href = ext.bandcamp;
   $('extDiscogs').href = ext.discogs;
   current = h;
+  $('plNote').textContent = '';
+  renderPlaylistButtons();
   if (mode === 'app') {
     renderRemote();
     if (play && $('autoplay').checked) playInApp(h);
@@ -776,6 +864,7 @@ async function start() {
   bindSettings();
   bindRemote();
   bindLookup();
+  bindPlaylist();
   $('filters').addEventListener('submit', dig);
   // 플레이어의 '다른 곡 뽑기': 지금 조건 그대로 한 곡 더
   for (const b of document.querySelectorAll('.digAgain')) b.addEventListener('click', () => $('filters').requestSubmit());
@@ -787,6 +876,11 @@ async function start() {
   }
   renderLogin();
   applyMode();
+  if (plId) {
+    $('plSelect').innerHTML += `<option value="${esc(plId)}">${esc(plName || '(저장해 둔 재생목록)')}</option>`;
+    $('plSelect').value = plId;
+  }
+  renderPlaylistButtons();
   if (history[0]) showNow(history[0], false);
 }
 
