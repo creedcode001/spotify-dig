@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=10';
-import { GENRE_GROUPS } from './genres.js?v=10';
-import { findRandomTrack } from './generate.js?v=10';
-import * as sp from './spotify.js?v=10';
+import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=11';
+import { GENRE_GROUPS } from './genres.js?v=11';
+import { findRandomTrack } from './generate.js?v=11';
+import * as sp from './spotify.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -314,6 +314,7 @@ function bindRemote() {
 
 // ---- 기록 ----
 const MAX_HISTORY = 500;
+const RECENT = 30;
 let history = load('dig.history', []);
 
 function toEntry(track, found) {
@@ -324,6 +325,8 @@ function toEntry(track, found) {
     name: track.name,
     artists: (track.artists ?? []).map((a) => a.name).join(', '),
     album: track.album?.name ?? '',
+    albumId: track.album?.id ?? track.album?.name ?? '',
+    artistIds: (track.artists ?? []).map((a) => a.id ?? a.name),
     released: track.album?.release_date ?? '',
     image: (imgs[imgs.length - 1] ?? imgs[0])?.url ?? '',
     cover: imgs[0]?.url ?? '', // 가장 큰 표지
@@ -423,6 +426,11 @@ async function dig(e) {
       {
         limit: sp.SEARCH_LIMIT,
         seen: new Set(history.map((h) => h.id)),
+        // 최근 30곡의 앨범·아티스트는 되도록 피한다
+        recent: {
+          albums: new Set(history.slice(0, RECENT).map((h) => h.albumId ?? h.album)),
+          artists: new Set(history.slice(0, RECENT).flatMap((h) => h.artistIds ?? [])),
+        },
         onAttempt: () => setStatus('찾는 중…'),
       },
     );

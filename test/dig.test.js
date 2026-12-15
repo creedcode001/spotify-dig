@@ -115,3 +115,25 @@ test('무작위 곡: 이미 다 뽑은 곡뿐이면 실패 대신 다시 들려�
   assert.equal(r.track.id, 'm');
   assert.equal(r.repeated, true);
 });
+
+const albumTrack = (id, albumId, artistId) => ({ id, name: 'T' + id, album: { id: albumId, name: albumId }, artists: [{ id: artistId, name: artistId }] });
+
+test('무작위 곡: 곡이 많은 앨범이 더 자주 뽑히지 않는다 (앨범마다 한 번씩 추첨)', async () => {
+  // 한 페이지에 모음집 9곡 + 다른 앨범 1곡
+  const items = [...Array.from({ length: 9 }, (_, i) => albumTrack('c' + i, 'comp', 'era')), albumTrack('x', 'solo', 'other')];
+  let other = 0;
+  for (let i = 0; i < 200; i++) {
+    const r = await findRandomTrack({ range: { from: 1972, to: 1972 }, genres: ['progressive rock'], lang: 'any' }, async () => ({ total: 10, items }), { emptyYears: new Map() });
+    if (r.track.id === 'x') other++;
+  }
+  assert.ok(other > 70 && other < 130, `다른 앨범이 약 절반 나와야 함 (${other}/200)`);
+});
+
+test('무작위 곡: 최근에 나온 앨범·아티스트는 피하고, 그것뿐이면 그래도 준다', async () => {
+  const items = [albumTrack('c1', 'comp', 'era'), albumTrack('n1', 'new', 'nova')];
+  const opts = { range: { from: 1972, to: 1972 }, genres: ['progressive rock'], lang: 'any' };
+  const r1 = await findRandomTrack(opts, async () => ({ total: 2, items }), { recent: { albums: new Set(['comp']), artists: new Set() }, emptyYears: new Map() });
+  assert.equal(r1.track.id, 'n1');
+  const r2 = await findRandomTrack(opts, async () => ({ total: 1, items: [items[0]] }), { recent: { albums: new Set(['comp']), artists: new Set(['era']) }, emptyYears: new Map() });
+  assert.equal(r2.track.id, 'c1');
+});

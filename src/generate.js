@@ -1,6 +1,6 @@
 // 조건에 맞는 무작위 곡 하나 찾기.
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
-import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=10';
+import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=11';
 
 // 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
 export const YEAR_ATTEMPTS = 8;
@@ -23,18 +23,40 @@ function pickUsableYear(range, empties, rand) {
   return left.length ? pick(left, rand) : null;
 }
 
+export const albumKey = (t) => t.album?.id ?? t.album?.name ?? '';
+
+function pickByAlbum(tracks, rand) {
+  const albums = [...new Set(tracks.map(albumKey))];
+  const album = pick(albums, rand);
+  return pick(tracks.filter((t) => albumKey(t) === album), rand);
+}
+
 /**
  * @param {object} opts  { range: {from,to}, genres: string[], lang, market }
  * @param {Function} search  (q, {offset, market}) => Promise<{ total, items }>
- * @param {object} ctx  { limit, seen: Set<id>, rand, onAttempt(info), emptyYears: Map }
+ * @param {object} ctx  { limit, seen: Set<id>, recent: { albums: Set, artists: Set }, rand, onAttempt(info), emptyYears: Map }
  * @returns {Promise<{ track, query, genre } | { track: null, tried: string[], stats: {empty, filtered} }>}
  */
 export async function findRandomTrack(opts, search, ctx = {}) {
-  const { limit = 10, seen = new Set(), rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears } = ctx;
+  const { limit = 10, seen = new Set(), recent = {}, rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears } = ctx;
+  const recentAlbums = recent.albums ?? new Set();
+  const recentArtists = recent.artists ?? new Set();
+  let backup = null; // 최근에 나온 앨범·아티스트라 미뤄 둔 후보. 새 후보가 끝내 없을 때 쓴다.
   const tried = [];
   const stats = { empty: 0, filtered: 0 }; // 결과 0개였던 검색 / 결과는 있었지만 언어·중복으로 걸러진 검색
   // allowSeen: 최후의 수단으로 이미 뽑은 곡도 허용 (같은 곡이 다시 나오는 게 실패보다 낫다)
   const fitsWith = (allowSeen) => (items) => items.filter((t) => t?.id && (allowSeen || !seen.has(t.id)) && matchesLanguage(t, opts.lang));
+  const isFresh = (t) => !recentAlbums.has(albumKey(t)) && !(t.artists ?? []).some((a) => recentArtists.has(a.id ?? a.name));
+
+  // 후보 중 하나 고르기. 앨범마다 한 번씩만 추첨해서, 곡이 많은 앨범(모음집 등)이 더 자주 나오지 않게 한다.
+  function choose(candidates) {
+    const fresh = candidates.filter(isFresh);
+    if (!fresh.length) {
+      backup ??= pickByAlbum(candidates, rand);
+      return null;
+    }
+    return pickByAlbum(fresh, rand);
+  }
 
   // 검색어 하나로 찾아 보기. 결과가 있으면 무작위 위치의 페이지를 몇 번 본다.
   async function tryQuery(q, { pages = PAGES_PER_QUERY, allowSeen = false } = {}) {
@@ -51,7 +73,8 @@ export async function findRandomTrack(opts, search, ctx = {}) {
       // Spotify가 알려준 전체 개수가 실제보다 클 때가 있어서, 빈 페이지면 첫 페이지로 대신한다
       const page = offset === 0 ? first : await search(q, { offset, market: opts.market });
       const candidates = fits(page.items).length ? fits(page.items) : fits(first.items);
-      if (candidates.length) return { track: pick(candidates, rand) };
+      const track = candidates.length ? choose(candidates) : null;
+      if (track) return { track };
       if (offset === 0) break; // 결과가 한 페이지뿐이면 더 볼 게 없다
     }
     stats.filtered++;
@@ -93,6 +116,8 @@ export async function findRandomTrack(opts, search, ctx = {}) {
       const r = await tryQuery(q, { pages: 5, allowSeen });
       if (r.track) return { track: r.track, query: q, genre, repeated: allowSeen && seen.has(r.track.id) };
     }
+    // 새 앨범은 없지만 안 들어본 곡은 있으면, 이미 뽑은 곡을 다시 주기 전에 그걸 준다
+    if (backup) return { track: backup, query: tried[tried.length - 1], genre: null, sameAlbum: true };
   }
   // 여기까지 오면 범위 전체에서도 결과가 0개(장르 이름이 Spotify에 없음)이거나,
   // 언어 조건에 맞는 곡이 전혀 없는 경우뿐이다.
