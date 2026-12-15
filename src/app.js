@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=25';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS } from './genres.js?v=25';
-import { findRandomTrack } from './generate.js?v=25';
-import * as sp from './spotify.js?v=25';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=26';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS } from './genres.js?v=26';
+import { findRandomTrack } from './generate.js?v=26';
+import * as sp from './spotify.js?v=26';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -692,18 +692,43 @@ function toEntry(track, found) {
   };
 }
 
+// 기록은 최근 10곡만 보여주고, '전체 보기'로 펼친다. 곡마다 ✕로 지울 수 있고 바로 되돌릴 수 있다.
+const HISTORY_SHOWN = 10;
+let historyOpen = false;
+let undo = null; // { entry, index, timer }
+
 function renderHistory() {
   $('historyCount').textContent = history.length ? `${history.length}곡` : '';
+  const shown = historyOpen ? history : history.slice(0, HISTORY_SHOWN);
   $('history').innerHTML = history.length
-    ? history.map((h, i) => `
+    ? shown.map((h, i) => `
       <li>
         <button type="button" class="item" data-i="${i}">
           ${h.image ? `<img src="${esc(h.image)}" alt="" width="48" height="48" loading="lazy">` : '<span class="noimg"></span>'}
           <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.genre ? ` · ${h.by === 'text' ? `"${esc(h.genre)}" 글자` : esc(h.genre)}` : ''}${h.label ? ` · ${esc(h.label)}` : ''}</span></span>
         </button>
         <a href="${esc(h.url)}" target="_blank" rel="noopener" class="open" aria-label="Spotify에서 열기">↗</a>
+        <button type="button" class="del" data-del="${i}" aria-label="${esc(h.name)} 기록에서 지우기">✕</button>
       </li>`).join('')
     : '<li class="none">아직 뽑은 곡이 없어요.</li>';
+  const more = $('historyMore');
+  more.hidden = history.length <= HISTORY_SHOWN;
+  more.textContent = historyOpen ? '접기 (최근 10곡만)' : `전체 보기 (${history.length}곡)`;
+}
+
+function deleteEntry(i) {
+  const [entry] = history.splice(i, 1);
+  if (!entry) return;
+  save('dig.history', history);
+  renderHistory();
+  clearTimeout(undo?.timer);
+  undo = { entry, index: i, timer: setTimeout(hideUndo, 6000) };
+  $('undoText').textContent = `"${entry.name}"을(를) 기록에서 지웠어요.`;
+  $('undoBar').hidden = false;
+}
+function hideUndo() {
+  $('undoBar').hidden = true;
+  undo = null;
 }
 
 function showNow(h, play = true) {
@@ -731,8 +756,23 @@ function showNow(h, play = true) {
 
 function bindHistory() {
   $('history').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) return deleteEntry(Number(del.dataset.del));
     const b = e.target.closest('.item');
     if (b) showNow(history[b.dataset.i]);
+  });
+  $('undoBtn').addEventListener('click', () => {
+    if (!undo) return;
+    history.splice(Math.min(undo.index, history.length), 0, undo.entry);
+    save('dig.history', history);
+    clearTimeout(undo.timer);
+    hideUndo();
+    renderHistory();
+  });
+  $('historyMore').addEventListener('click', () => {
+    historyOpen = !historyOpen;
+    renderHistory();
+    if (!historyOpen) $('history').scrollIntoView({ block: 'nearest' });
   });
   $('clearHistory').addEventListener('click', () => {
     if (!history.length) return;
@@ -746,6 +786,7 @@ function bindHistory() {
     save('dig.history', history);
     $('clearHistory').dataset.confirm = '';
     $('clearHistory').textContent = '기록 지우기';
+    hideUndo();
     renderHistory();
   });
   $('copyLink').addEventListener('click', () => copy($('copyLink').dataset.url, $('copyLink')));

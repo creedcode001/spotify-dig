@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <header class="top">
@@ -167,10 +167,12 @@
       <h2>기록 <span id="historyCount"></span></h2>
       <button id="clearHistory" class="ghost small" type="button">기록 지우기</button>
     </div>
+    <p id="undoBar" class="undo" hidden><span id="undoText"></span> <button id="undoBtn" type="button" class="ghost small">되돌리기</button></p>
     <ol id="history" class="history"></ol>
+    <button id="historyMore" type="button" class="ghost more" hidden></button>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">25</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">26</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -197,6 +199,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=25"></script>
+<script type="module" src="src/app.js?v=26"></script>
 </body>
 </html>
