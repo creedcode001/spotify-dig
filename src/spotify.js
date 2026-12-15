@@ -5,6 +5,8 @@
 const AUTH_URL = 'https://accounts.spotify.com/authorize';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const API = 'https://api.spotify.com/v1';
+// 내 Spotify 앱(노트북·휴대폰)의 재생을 보고 조작하는 권한. 검색만 할 때는 필요 없다.
+export const PLAYER_SCOPES = ['user-read-playback-state', 'user-modify-playback-state'];
 
 const KEY = { clientId: 'dig.clientId', token: 'dig.token', verifier: 'dig.verifier', state: 'dig.state' };
 
@@ -38,6 +40,7 @@ function saveToken(json, oldRefresh) {
     access: json.access_token,
     // 갱신 응답에 refresh_token이 없으면 예전 것을 계속 쓴다
     refresh: json.refresh_token ?? oldRefresh,
+    scope: json.scope ?? '',
     expiresAt: Date.now() + (json.expires_in - 60) * 1000,
   };
   store.set(KEY.token, JSON.stringify(token));
@@ -45,6 +48,11 @@ function saveToken(json, oldRefresh) {
 }
 
 export const isLoggedIn = () => Boolean(readToken()?.refresh);
+// 앱 재생 권한까지 받았는지. 예전에 검색 권한만으로 로그인했다면 다시 로그인해야 한다.
+export const canControlPlayer = () => {
+  const granted = (readToken()?.scope ?? '').split(' ');
+  return PLAYER_SCOPES.every((sc) => granted.includes(sc));
+};
 export const logout = () => store.set(KEY.token, null);
 
 function randomString(n) {
@@ -71,6 +79,7 @@ export async function login() {
     redirect_uri: redirectUri(),
     code_challenge_method: 'S256',
     code_challenge: await sha256base64url(verifier),
+    scope: PLAYER_SCOPES.join(' '),
     state,
   });
   location.assign(`${AUTH_URL}?${params}`);
@@ -135,27 +144,40 @@ async function accessToken(force = false) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // API 호출 한 번. 만료(401)면 토큰을 갱신해 한 번 더, 너무 많이 부르면(429) 기다렸다 한 번 더.
-async function api(path, params, retried = false) {
-  const url = `${API}${path}?${new URLSearchParams(params)}`;
+async function api(path, params = {}, init = {}, retried = false) {
+  const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''));
+  const url = `${API}${path}?${new URLSearchParams(clean)}`;
   let res;
   try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${await accessToken(retried === 'auth')}` } });
+    res = await fetch(url, {
+      method: init.method ?? 'GET',
+      headers: { Authorization: `Bearer ${await accessToken(retried === 'auth')}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+      body: init.body ? JSON.stringify(init.body) : undefined,
+    });
   } catch (e) {
     if (e instanceof SpotifyError) throw e;
     throw new SpotifyError('Spotify에 연결하지 못했어요. 인터넷 연결을 확인하세요.');
   }
-  if (res.ok) return res.json();
-  if (res.status === 401 && !retried) return api(path, params, 'auth');
+  if (res.ok) {
+    // 재생 조작은 내용 없이(204) 끝난다
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+  if (res.status === 401 && !retried) return api(path, params, init, 'auth');
   if (res.status === 429 && !retried) {
     const wait = Number(res.headers.get('Retry-After') || 2);
     if (wait <= 10) {
       await sleep(wait * 1000);
-      return api(path, params, '429');
+      return api(path, params, init, '429');
     }
     throw new SpotifyError(`Spotify가 잠시 쉬라고 해요. ${wait}초 뒤에 다시 해 보세요.`, 429);
   }
   const json = await res.json().catch(() => ({}));
   const msg = json.error?.message || res.statusText;
+  if (json.error?.reason === 'NO_ACTIVE_DEVICE' || (res.status === 404 && path.startsWith('/me/player'))) {
+    throw new SpotifyError('재생할 장치를 못 찾았어요. 노트북이나 휴대폰에서 Spotify 앱을 켜고 "장치 새로고침"을 누르세요.', 404);
+  }
+  if (json.error?.reason === 'PREMIUM_REQUIRED') throw new SpotifyError('앱으로 재생하려면 Spotify 프리미엄 계정이 필요해요.', 403);
   if (res.status === 403) throw new SpotifyError(`Spotify가 거절했어요: ${msg} (앱 주인 계정이 프리미엄인지, 사용자 등록이 됐는지 확인)`, 403);
   throw new SpotifyError(`Spotify 오류 ${res.status}: ${msg}`, res.status);
 }
@@ -168,3 +190,15 @@ export async function searchTracks(q, { offset = 0, market } = {}) {
   const json = await api('/search', params);
   return { total: json.tracks?.total ?? 0, items: (json.tracks?.items ?? []).filter(Boolean) };
 }
+
+// ---- 내 Spotify 앱 재생 조작 (Spotify Connect) ----
+export async function getDevices() {
+  const json = await api('/me/player/devices');
+  return (json?.devices ?? []).filter((d) => d.id && !d.is_restricted);
+}
+// 지금 재생 상태. 아무것도 재생 중이 아니면 null.
+export const getPlayback = () => api('/me/player', { additional_types: 'track' });
+export const playTrack = (deviceId, uri) => api('/me/player/play', { device_id: deviceId }, { method: 'PUT', body: { uris: [uri] } });
+export const resume = (deviceId) => api('/me/player/play', { device_id: deviceId }, { method: 'PUT' });
+export const pause = (deviceId) => api('/me/player/pause', { device_id: deviceId }, { method: 'PUT' });
+export const seek = (deviceId, ms) => api('/me/player/seek', { device_id: deviceId, position_ms: Math.round(ms) }, { method: 'PUT' });

@@ -11,6 +11,7 @@
   --err: light-dark(#b3261e, #ff8a80);
 }
 * { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Archivo, system-ui, sans-serif; overflow-x: clip; }
 button, input, select { font: inherit; color: inherit; }
 a { color: inherit; }
@@ -97,3 +98,24 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .settings label { display: grid; gap: 4px; font-weight: 700; }
 .copyrow { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .copyrow code { flex: 1; padding: 8px 10px; background: var(--bg); border-radius: 8px; overflow-wrap: anywhere; font-size: 14px; }
+
+.mode { display: flex; flex-wrap: wrap; gap: 6px; }
+.mode label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 15px; }
+.mode label:has(input:checked) { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.mode input { width: 18px; min-height: 18px; margin: 0; accent-color: var(--accent); }
+.appCtl { display: grid; gap: 8px; }
+.appCtl .hint { margin: 0; }
+.devrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.devrow label { flex: 1 1 220px; display: grid; gap: 4px; font-size: 13px; color: var(--mute); }
+
+.remote { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 20px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+@media (max-width: 600px) { .remote { grid-template-columns: minmax(0, 1fr); } }
+.remote img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--line); }
+.rBody { display: grid; gap: 6px; }
+.rState { margin: 0; font-size: 13px; color: var(--mute); }
+.rTitle { margin: 0; font-size: 24px; line-height: 1.15; font-weight: 800; }
+.rBy { margin: 0; color: var(--mute); }
+.remote input[type=range] { padding: 0; min-height: 44px; border: 0; background: transparent; accent-color: var(--accent); }
+.rTime { display: flex; justify-content: space-between; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; margin-top: -8px; }
+.rBtns { display: flex; gap: 8px; }
+.rBtns #rToggle { flex: 1; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 18px; }

@@ -134,6 +134,184 @@ function showInPlayer(uri, play) {
   $('player').innerHTML = `<iframe title="Spotify 플레이어" src="https://open.spotify.com/embed/track/${encodeURIComponent(id)}" width="100%" height="352" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>`;
 }
 
+// ---- 내 Spotify 앱으로 재생 (Spotify Connect) ----
+// 페이지는 리모컨 역할. 실제 소리는 노트북·휴대폰의 Spotify 앱에서 나온다.
+// 표지·재생 위치는 "지금 앱에서 실제로 재생 중인 곡"을 주기적으로 물어봐서 보여준다.
+let mode = load('dig.mode', 'app');
+let deviceId = load('dig.device', '');
+let current = null; // 지금 화면에 띄운 기록 항목
+let pb = null; // 최근 재생 상태 { item, progress_ms, is_playing, device }
+let pbAt = 0; // pb를 받은 시각
+let seeking = false;
+let pollTimer = null;
+
+const fmt = (ms) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const DEVICE_TYPES = { Computer: '컴퓨터', Smartphone: '휴대폰', Tablet: '태블릿', Speaker: '스피커', TV: 'TV' };
+const activeDevice = () => pb?.device?.id || deviceId;
+
+function applyMode() {
+  for (const r of document.querySelectorAll('input[name=mode]')) r.checked = r.value === mode;
+  const app = mode === 'app';
+  $('appCtl').hidden = !app;
+  $('remote').hidden = !app;
+  $('player').hidden = app;
+  const needScope = sp.isLoggedIn() && !sp.canControlPlayer();
+  $('relogin').hidden = !app || !needScope;
+  if (app && sp.canControlPlayer()) {
+    loadDevices();
+    startPolling();
+  } else {
+    stopPolling();
+  }
+  if (!app && current) showInPlayer(current.uri, false);
+  renderRemote();
+}
+
+async function loadDevices() {
+  try {
+    const ds = await sp.getDevices();
+    $('device').innerHTML = ds.length
+      ? ds.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} (${esc(DEVICE_TYPES[d.type] ?? d.type)})${d.is_active ? ' · 사용 중' : ''}</option>`).join('')
+      : '<option value="">켜진 Spotify 앱이 없어요</option>';
+    const keep = ds.find((d) => d.id === deviceId) ?? ds.find((d) => d.is_active) ?? ds[0];
+    deviceId = keep?.id ?? '';
+    $('device').value = deviceId;
+    save('dig.device', deviceId);
+  } catch (err) {
+    setStatus(err.message, 'err');
+  }
+}
+
+async function poll() {
+  if (document.hidden || !sp.canControlPlayer()) return;
+  try {
+    const state = await sp.getPlayback();
+    pb = state?.item ? state : null;
+    pbAt = Date.now();
+    renderRemote();
+  } catch {
+    /* 잠깐 실패는 다음 확인 때 다시 */
+  }
+}
+function startPolling() {
+  if (pollTimer) return;
+  poll();
+  pollTimer = setInterval(poll, 3000);
+}
+function stopPolling() {
+  clearInterval(pollTimer);
+  pollTimer = null;
+}
+const pollSoon = () => setTimeout(poll, 700);
+
+// 마지막으로 받은 상태 + 흐른 시간으로 지금 위치를 계산 (매초 API를 부르지 않으려고)
+const position = () => (pb ? Math.min(pb.progress_ms + (pb.is_playing ? Date.now() - pbAt : 0), pb.item.duration_ms) : 0);
+
+// 같은 표지면 다시 불러오지 않는다. 표지가 없으면 빈 칸(깨진 그림 아이콘 대신)
+function setCover(url) {
+  const img = $('rCover');
+  if ((img.getAttribute('src') ?? '') === (url ?? '')) return;
+  if (url) img.src = url;
+  else img.removeAttribute('src');
+}
+
+function renderRemote() {
+  if (mode !== 'app') return;
+  const item = pb?.item;
+  if (item) {
+    const imgs = item.album?.images ?? [];
+    setCover(imgs[0]?.url);
+    $('rTitle').textContent = item.name;
+    $('rBy').textContent = `${(item.artists ?? []).map((a) => a.name).join(', ')} — ${item.album?.name ?? ''}`;
+    $('rState').textContent = `${pb.is_playing ? '재생 중' : '일시정지'} · ${pb.device?.name ?? ''}`;
+    $('rToggle').textContent = pb.is_playing ? '일시정지' : '재생';
+  } else {
+    setCover(current?.cover || current?.image);
+    $('rTitle').textContent = current?.name ?? '재생 중인 곡이 없어요';
+    $('rBy').textContent = current ? `${current.artists} — ${current.album}` : '곡을 뽑으면 선택한 장치에서 재생돼요.';
+    $('rState').textContent = sp.canControlPlayer() ? '재생 전' : '앱 재생 권한이 필요해요';
+    $('rToggle').textContent = '재생';
+  }
+  tick();
+}
+
+function tick() {
+  if (mode !== 'app' || seeking) return;
+  const dur = pb?.item?.duration_ms ?? 0;
+  const pos = position();
+  $('rSeek').value = dur ? Math.round((pos / dur) * 1000) : 0;
+  $('rPos').textContent = fmt(pos);
+  $('rDur').textContent = fmt(dur);
+}
+setInterval(tick, 500);
+
+async function control(fn) {
+  try {
+    await fn();
+  } catch (err) {
+    setStatus(err.message, 'err');
+  }
+  pollSoon();
+}
+
+async function playInApp(h) {
+  if (!sp.canControlPlayer()) {
+    setStatus('앱으로 재생하려면 "앱 재생 권한 받기"를 눌러 다시 로그인하세요.', 'err');
+    return;
+  }
+  if (!deviceId) await loadDevices();
+  if (!deviceId) {
+    setStatus('재생할 장치가 없어요. Spotify 앱을 켜고 "장치 새로고침"을 누르세요.', 'err');
+    return;
+  }
+  await control(() => sp.playTrack(deviceId, h.uri));
+}
+
+function bindRemote() {
+  for (const r of document.querySelectorAll('input[name=mode]')) {
+    r.addEventListener('change', () => {
+      mode = r.value;
+      save('dig.mode', mode);
+      applyMode();
+    });
+  }
+  $('device').addEventListener('change', () => {
+    deviceId = $('device').value;
+    save('dig.device', deviceId);
+  });
+  $('refreshDevices').addEventListener('click', loadDevices);
+  $('relogin').addEventListener('click', () => sp.login().catch((err) => setStatus(err.message, 'err')));
+  $('rToggle').addEventListener('click', () => {
+    if (pb?.is_playing) return control(() => sp.pause(activeDevice()));
+    if (!pb && current) return playInApp(current);
+    return control(() => sp.resume(activeDevice()));
+  });
+  const jump = (delta) => {
+    if (!pb) return;
+    const to = Math.max(0, Math.min(position() + delta, pb.item.duration_ms - 1000));
+    pb = { ...pb, progress_ms: to };
+    pbAt = Date.now();
+    tick();
+    control(() => sp.seek(activeDevice(), to));
+  };
+  $('rBack').addEventListener('click', () => jump(-15000));
+  $('rFwd').addEventListener('click', () => jump(15000));
+  // 재생바: 끄는 동안은 시간만 바꿔 보여주고, 손을 떼면 그 위치로 이동
+  $('rSeek').addEventListener('input', () => {
+    seeking = true;
+    $('rPos').textContent = fmt(($('rSeek').value / 1000) * (pb?.item?.duration_ms ?? 0));
+  });
+  $('rSeek').addEventListener('change', () => {
+    seeking = false;
+    if (!pb) return tick();
+    jump(($('rSeek').value / 1000) * pb.item.duration_ms - position());
+  });
+  document.addEventListener('visibilitychange', () => !document.hidden && poll());
+}
+
 // ---- 기록 ----
 const MAX_HISTORY = 500;
 let history = load('dig.history', []);
@@ -148,6 +326,7 @@ function toEntry(track, found) {
     album: track.album?.name ?? '',
     released: track.album?.release_date ?? '',
     image: (imgs[imgs.length - 1] ?? imgs[0])?.url ?? '',
+    cover: imgs[0]?.url ?? '', // 가장 큰 표지
     url: track.external_urls?.spotify ?? `https://open.spotify.com/track/${track.id}`,
     genre: found.genre,
     query: found.query,
@@ -177,7 +356,13 @@ function showNow(h, play = true) {
   $('openApp').href = h.uri;
   $('openWeb').href = h.url;
   $('copyLink').dataset.url = h.url;
-  showInPlayer(h.uri, play);
+  current = h;
+  if (mode === 'app') {
+    renderRemote();
+    if (play && $('autoplay').checked) playInApp(h);
+  } else {
+    showInPlayer(h.uri, play);
+  }
 }
 
 function bindHistory() {
@@ -298,17 +483,17 @@ async function start() {
   bindFilters();
   bindHistory();
   bindSettings();
+  bindRemote();
   $('filters').addEventListener('submit', dig);
   renderHistory();
-  if (history[0]) {
-    showNow(history[0], false);
-  }
   try {
     if (await sp.handleRedirect()) setStatus('Spotify에 로그인했어요. 이제 뽑아 보세요!', 'ok');
   } catch (err) {
     setStatus(err.message, 'err');
   }
   renderLogin();
+  applyMode();
+  if (history[0]) showNow(history[0], false);
 }
 
 start();
