@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=23';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=23';
-import { findRandomTrack } from './generate.js?v=23';
-import * as sp from './spotify.js?v=23';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=24';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=24';
+import { findRandomTrack } from './generate.js?v=24';
+import * as sp from './spotify.js?v=24';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -767,6 +767,22 @@ const setStatus = (text, kind = '') => {
   $('status').className = `status ${kind}`;
 };
 
+// 레이블로 찾은 곡의 앨범 레이블을 실제로 확인 (같은 앨범은 다시 안 물어보게 기억)
+const albumLabelCache = new Map();
+async function verifyLabel(track, label) {
+  const id = track.album?.id;
+  if (!id) return true;
+  if (!albumLabelCache.has(id)) {
+    try {
+      albumLabelCache.set(id, await sp.getAlbum(id));
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) throw err;
+      return true; // 확인이 안 되면 막지 않는다 (실패보다 나음)
+    }
+  }
+  return labelMatches(albumLabelCache.get(id), label);
+}
+
 let digging = false;
 // 조건 패널의 뽑기 버튼과 플레이어의 '다른 곡 뽑기' 버튼을 함께 잠그고 푼다
 function setDigButtons(busy) {
@@ -795,6 +811,7 @@ async function dig(e) {
         seen: new Set(history.map((h) => h.id)),
         // 최근 30곡의 앨범·아티스트는 되도록 피한다
         recent: recentKeys(history.slice(0, RECENT)),
+        verifyLabel,
         onAttempt: () => setStatus('찾는 중…'),
       },
     );

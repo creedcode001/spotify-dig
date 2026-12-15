@@ -233,3 +233,31 @@ test('다른 사이트 검색어: 첫 아티스트 + 리마스터 표기 뺀 제
   assert.equal(searchTerms('Era D\'Acquario', 'L\'indifferenza'), 'Era D\'Acquario L\'indifferenza');
   assert.equal(externalSearchLinks('a b').bandcamp, 'https://bandcamp.com/search?q=a%20b');
 });
+
+test('레이블 확인: 실제 레이블이 같은지', async () => {
+  const { labelMatches } = await import('../src/dig.js');
+  assert.ok(labelMatches({ label: 'Numero Group' }, 'Numero Group'));
+  assert.ok(labelMatches({ label: 'Soul Jazz Records' }, 'Soul Jazz'));
+  assert.ok(labelMatches({ label: 'KENT' }, 'Kent'));
+  assert.ok(!labelMatches({ label: 'Kent Music Group' }, 'Kent'));
+  assert.ok(!labelMatches({ label: 'Clark Kent' }, 'Kent'));
+  assert.ok(labelMatches({ label: 'Ace', copyrights: [{ text: '℗ 2004 Kent Records' }] }, 'Kent'));
+  assert.ok(!labelMatches({ label: 'DistroKid', copyrights: [{ text: '℗ 2021 Kent Smith Productions' }] }, 'Kent'));
+});
+
+test('무작위 곡: 레이블이 다른 앨범은 버리고 맞는 곡을 고른다', async () => {
+  const items = [albumTrack('bad', 'kentmusic', 'x'), albumTrack('good', 'acekent', 'y')];
+  const labelsByAlbum = { kentmusic: 'Kent Music Group', acekent: 'Kent' };
+  const { labelMatches } = await import('../src/dig.js');
+  const checked = [];
+  const r = await findRandomTrack({ range: { from: 1960, to: 1970 }, genres: [], labels: ['Kent'], lang: 'any' }, async () => ({ total: 2, items }), {
+    emptyYears: new Map(),
+    rand: () => 0, // 항상 첫 후보(레이블이 다른 앨범)부터 고르게
+    verifyLabel: async (t, label) => {
+      checked.push(t.id);
+      return labelMatches({ label: labelsByAlbum[t.album.id] }, label);
+    },
+  });
+  assert.equal(r.track.id, 'good');
+  assert.deepEqual(checked, ['bad', 'good']);
+});

@@ -216,3 +216,17 @@ export function externalSearchLinks(terms) {
     discogs: `https://www.discogs.com/search/?q=${q}&type=all`,
   };
 }
+
+// 앨범의 실제 레이블이 고른 레이블과 같은지. 대소문자·Records/Music 같은 꼬리말·문장부호는 무시한다.
+// 레이블 칸이 같거나, 저작권 줄에 그 레이블 이름이 단어 그대로 들어 있으면 같다고 본다.
+const normLabel = (x) => String(x ?? '').toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .replace(/\b(records?|recordings?|music|label|ltd|inc|llc|co|the)\b/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+export function labelMatches(album, label) {
+  const want = normLabel(label);
+  if (!want) return true;
+  if (normLabel(album?.label) === want) return true;
+  return (album?.copyrights ?? []).some((c) => ` ${normLabel(labelFromCopyright(c.text))} `.includes(` ${want} `) && normLabel(labelFromCopyright(c.text)).split(' ').length <= want.split(' ').length + 1);
+}

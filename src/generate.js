@@ -1,6 +1,6 @@
 // 조건에 맞는 무작위 곡 하나 찾기.
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
-import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=23';
+import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=24';
 
 // 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
 export const YEAR_ATTEMPTS = 8;
@@ -34,14 +34,18 @@ function pickByAlbum(tracks, rand) {
 /**
  * @param {object} opts  { range: {from,to}, genres: string[], lang, market }
  * @param {Function} search  (q, {offset, market}) => Promise<{ total, items }>
- * @param {object} ctx  { limit, seen: Set<id>, recent: { albums: Set, artists: Set }, rand, onAttempt(info), emptyYears: Map }
+ * @param {object} ctx  { limit, seen: Set<id>, recent: { albums: Set, artists: Set }, rand, onAttempt(info), emptyYears: Map,
+ *                        verifyLabel(track, label) => Promise<boolean> }
  * @returns {Promise<{ track, query, genre } | { track: null, tried: string[], stats: {empty, filtered} }>}
  */
 export async function findRandomTrack(opts, search, ctx = {}) {
-  const { limit = 10, seen = new Set(), recent = {}, rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears } = ctx;
+  const { limit = 10, seen = new Set(), recent = {}, rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears, verifyLabel = null } = ctx;
+  // label: 검색은 이름에 그 단어가 든 다른 레이블도 걸린다("Kent" → "Kent Music Group" 등).
+  // 그래서 레이블로 찾은 곡은 앨범의 실제 레이블을 확인하고, 다르면 그 앨범은 버린다.
+  const badAlbums = new Set();
   const recentAlbums = recent.albums ?? new Set();
   const recentArtists = recent.artists ?? new Set();
-  let backup = null; // 최근에 나온 앨범·아티스트라 미뤄 둔 후보. 새 후보가 끝내 없을 때 쓴다.
+  let backup = null; // { track, label } 최근에 나온 앨범·아티스트라 미뤄 둔 후보. 새 후보가 끝내 없을 때 쓴다.
   const tried = [];
   const stats = { empty: 0, filtered: 0 }; // 결과 0개였던 검색 / 결과는 있었지만 언어·중복으로 걸러진 검색
   // allowSeen: 최후의 수단으로 이미 뽑은 곡도 허용 (같은 곡이 다시 나오는 게 실패보다 낫다)
@@ -53,17 +57,30 @@ export async function findRandomTrack(opts, search, ctx = {}) {
     !(t.artists ?? []).some((a) => [a.id, norm(a.name)].some((k) => k && recentArtists.has(k)));
 
   // 후보 중 하나 고르기. 앨범마다 한 번씩만 추첨해서, 곡이 많은 앨범(모음집 등)이 더 자주 나오지 않게 한다.
-  function choose(candidates) {
+  function choose(candidates, label) {
     const fresh = candidates.filter(isFresh);
     if (!fresh.length) {
-      backup ??= pickByAlbum(candidates, rand);
+      backup ??= { track: pickByAlbum(candidates, rand), label };
       return null;
     }
     return pickByAlbum(fresh, rand);
   }
 
+  // 레이블 확인까지 통과한 후보 고르기 (확인은 최대 4번)
+  async function chooseChecked(candidates, label) {
+    let pool = candidates.filter((t) => !badAlbums.has(albumKey(t)));
+    for (let i = 0; i < 4 && pool.length; i++) {
+      const t = choose(pool, label);
+      if (!t) return null;
+      if (!label || !verifyLabel || (await verifyLabel(t, label))) return t;
+      badAlbums.add(albumKey(t));
+      pool = pool.filter((x) => albumKey(x) !== albumKey(t));
+    }
+    return null;
+  }
+
   // 검색어 하나로 찾아 보기. 결과가 있으면 무작위 위치의 페이지를 몇 번 본다.
-  async function tryQuery(q, { pages = PAGES_PER_QUERY, allowSeen = false } = {}) {
+  async function tryQuery(q, { pages = PAGES_PER_QUERY, allowSeen = false, label = null } = {}) {
     const fits = fitsWith(allowSeen);
     tried.push(q);
     onAttempt({ query: q });
@@ -77,7 +94,7 @@ export async function findRandomTrack(opts, search, ctx = {}) {
       // Spotify가 알려준 전체 개수가 실제보다 클 때가 있어서, 빈 페이지면 첫 페이지로 대신한다
       const page = offset === 0 ? first : await search(q, { offset, market: opts.market });
       const candidates = fits(page.items).length ? fits(page.items) : fits(first.items);
-      const track = candidates.length ? choose(candidates) : null;
+      const track = candidates.length ? await chooseChecked(candidates, label) : null;
       if (track) return { track };
       if (offset === 0) break; // 결과가 한 페이지뿐이면 더 볼 게 없다
     }
@@ -115,7 +132,7 @@ export async function findRandomTrack(opts, search, ctx = {}) {
     const seeded = useSeedFor(genre) || (label && !useYear);
     const queries = seeded ? [buildQuery({ seed: randomSeed(opts.lang, rand), ...q0 }), plain] : [plain];
     for (const q of queries) {
-      const r = await tryQuery(q);
+      const r = await tryQuery(q, { label });
       if (r.track) return { track: r.track, query: q, genre, by: genre ? by : null, label };
       if (!r.empty) break; // 결과는 있었지만 걸러짐 → 다른 연도로
       if (q === plain && useYear) empties.add(year); // 글자 없이도 0개 → 이 해는 다시 뽑지 않음
@@ -132,14 +149,17 @@ export async function findRandomTrack(opts, search, ctx = {}) {
       for (const genre of shuffled) {
         for (const by of allBy.slice().sort(() => rand() - 0.5)) {
           const q = buildQuery({ seed: '', year: yearFor(label) ? years : null, genre, by, label });
-          const r = await tryQuery(q, { pages: 5, allowSeen });
+          const r = await tryQuery(q, { pages: 5, allowSeen, label });
           if (r.track) return { track: r.track, query: q, genre, by: genre ? by : null, label, repeated: allowSeen && seen.has(r.track.id) };
           if (!genre) break;
         }
       }
     }
     // 새 앨범은 없지만 안 들어본 곡은 있으면, 이미 뽑은 곡을 다시 주기 전에 그걸 준다
-    if (backup) return { track: backup, query: tried[tried.length - 1], genre: null, sameAlbum: true };
+    if (backup && (!backup.label || !verifyLabel || (await verifyLabel(backup.track, backup.label)))) {
+      return { track: backup.track, query: tried[tried.length - 1], genre: null, label: backup.label, sameAlbum: true, repeated: seen.has(backup.track.id) };
+    }
+    backup = null;
   }
   // 여기까지 오면 범위 전체에서도 결과가 0개(장르 이름이 Spotify에 없음)이거나,
   // 언어 조건에 맞는 곡이 전혀 없는 경우뿐이다.
