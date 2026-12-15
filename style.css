@@ -158,8 +158,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 6px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 14px; }
 .sets { margin: 0 0 8px; }
 .chip.set { border-style: dashed; }
-.mark { width: 100%; margin-top: 6px; }
+.markRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.markRow button { padding-inline: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rRange.on, #rangeEmbed.on { border-color: var(--accent); color: var(--accent); }
 #embedRow { margin-top: 8px; }
+#embedRow .digAgain { width: 100%; margin-top: 8px; }
+.chip.range { font-variant-numeric: tabular-nums; }
 .keep li { display: block; }
 .kRow { display: flex; align-items: center; }
 .moments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 10px 58px; }

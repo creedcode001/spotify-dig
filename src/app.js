@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=28';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=28';
-import { findRandomTrack } from './generate.js?v=28';
-import * as sp from './spotify.js?v=28';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=29';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=29';
+import { findRandomTrack } from './generate.js?v=29';
+import * as sp from './spotify.js?v=29';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -382,6 +382,7 @@ function playerReady(api) {
     controller = c;
     c.addListener('playback_update', (e) => {
       embedPos = { uri: pendingUri, ms: e.data?.position ?? 0 };
+      embedLoopCheck(embedPos.ms);
     });
     c.addListener('ready', () => {
       if (playOnReady) c.play();
@@ -500,7 +501,8 @@ function renderRemote() {
     setCover(imgs[0]?.url);
     $('rTitle').textContent = item.name;
     $('rBy').textContent = `${(item.artists ?? []).map((a) => a.name).join(', ')} — ${item.album?.name ?? ''}`;
-    $('rState').textContent = `${pb.is_playing ? '재생 중' : '일시정지'} · ${pb.device?.name ?? ''}`;
+    const looping = loop && loop.id === item.id ? ` · 구간 반복 ${fmtP(loop.s)}~${fmtP(loop.e)}` : '';
+    $('rState').textContent = `${pb.is_playing ? '재생 중' : '일시정지'} · ${pb.device?.name ?? ''}${looping}`;
     $('rToggle').textContent = pb.is_playing ? '일시정지' : '재생';
   } else {
     setCover(current?.cover || current?.image);
@@ -795,6 +797,7 @@ function showNow(h, play = true) {
   $('extBandcamp').href = ext.bandcamp;
   $('extDiscogs').href = ext.discogs;
   current = h;
+  if (loop && loop.id !== h.id) stopLoop();
   renderKeepButton();
   $('plNote').textContent = '';
   renderPlaylistButtons();
@@ -807,10 +810,15 @@ function showNow(h, play = true) {
 }
 
 // ---- 보관함 ----
-// 마음에 든 곡을 '순간'(재생 위치, ms)과 메모와 함께 모아 둔다. 기록과 달리 자동으로 밀려나지 않는다.
-// [{ ...기록 항목, moments: [ms...], memo, keptAt }]
-let kept = load('dig.keep', []);
+// 마음에 든 곡을 '순간'과 '구간'(샘플 후보), 메모와 함께 모아 둔다. 기록과 달리 자동으로 밀려나지 않는다.
+// [{ ...기록 항목, moments: [{ s: 시작 ms, e?: 끝 ms }...], memo, keptAt }]  e가 없으면 한 지점(순간)
+// 예전 형식(moments: [ms...])은 불러올 때 바꾼다.
+let kept = load('dig.keep', []).map((k) => ({ ...k, moments: (k.moments ?? []).map((m) => (typeof m === 'number' ? { s: m } : m)) }));
 const keptIndex = (id) => kept.findIndex((k) => k.id === id);
+
+// 1:42.3 처럼 0.1초까지 (구간용)
+const fmtP = (ms) => `${fmt(ms)}.${Math.floor((Math.max(0, ms) % 1000) / 100)}`;
+const momentText = (m) => (m.e == null ? fmt(m.s) : `${fmtP(m.s)}~${fmtP(m.e)}`);
 
 function keepTrack(h) {
   let i = keptIndex(h.id);
@@ -846,58 +854,139 @@ function renderKeep() {
           <a href="${esc(h.url)}" target="_blank" rel="noopener" class="open" aria-label="Spotify에서 열기">↗</a>
           <button type="button" class="del" data-kdel="${i}" aria-label="${esc(h.name)} 보관함에서 빼기">✕</button>
         </div>
-        <div class="moments">${h.moments.map((ms, j) => `
-          <span class="moment"><button type="button" class="chip" data-play="${i}" data-ms="${ms}" aria-label="${fmt(ms)}부터 재생">▶ ${fmt(ms)}</button><button type="button" class="mdel" data-mdel="${i}" data-j="${j}" aria-label="${fmt(ms)} 지우기">✕</button></span>`).join('')}
+        <div class="moments">${h.moments.map((m, j) => {
+          const looping = loop && loop.id === h.id && loop.s === m.s && loop.e === m.e;
+          const label = m.e == null ? `▶ ${fmt(m.s)}` : looping ? `■ ${momentText(m)} 반복 중` : `⟳ ${momentText(m)}`;
+          const aria = m.e == null ? `${fmt(m.s)}부터 재생` : looping ? '반복 멈추기' : `${momentText(m)} 구간 반복 재생`;
+          return `<span class="moment"><button type="button" class="chip${m.e != null ? ' range' : ''}${looping ? ' on' : ''}" data-play="${i}" data-j="${j}" aria-label="${aria}">${label}</button><button type="button" class="mdel" data-mdel="${i}" data-j="${j}" aria-label="${momentText(m)} 지우기">✕</button></span>`;
+        }).join('')}
           <input class="memo" data-memo="${i}" value="${esc(h.memo)}" placeholder="메모 (예: 드럼 브레이크, 인트로 피아노)" aria-label="${esc(h.name)} 메모">
         </div>
       </li>`).join('')
     : '<li class="none">아직 보관한 곡이 없어요.</li>';
 }
 
-// 지금 재생 위치를 '순간'으로 저장. 앱 재생이면 앱에서 실제로 나오는 곡 기준.
-function markMoment() {
-  let h;
-  let ms;
+// 지금 나오는 곡과 위치. 앱 재생이면 앱에서 실제로 나오는 곡 기준.
+function nowPlaying() {
   if (mode === 'app') {
-    if (!pb?.item) return setKeepMsg('재생 중인 곡이 없어요. 재생한 다음 눌러 주세요.');
+    if (!pb?.item) return { error: '재생 중인 곡이 없어요. 재생한 다음 눌러 주세요.' };
     const id = pb.item.id;
-    h = history.find((x) => x.id === id) ?? (current?.id === id ? current : toEntry(pb.item, {}));
-    ms = position();
-  } else {
-    if (!current) return setKeepMsg('먼저 곡을 뽑아 주세요.');
-    h = current;
-    ms = embedPos?.uri === current.uri ? embedPos.ms : 0;
+    return { h: history.find((x) => x.id === id) ?? (current?.id === id ? current : toEntry(pb.item, {})), ms: position() };
   }
-  ms = Math.round(ms / 1000) * 1000; // 초 단위로
-  const k = keepTrack(h);
-  if (!k.moments.some((m) => Math.abs(m - ms) < 2000)) k.moments = [...k.moments, ms].sort((a, b) => a - b);
-  saveKept();
-  setKeepMsg(`★ ${fmt(ms)} 저장됨`);
+  if (!current) return { error: '먼저 곡을 뽑아 주세요.' };
+  return { h: current, ms: embedPos?.uri === current.uri ? embedPos.ms : 0 };
 }
-let keepMsgTimer = null;
-// 누른 버튼 글자로 잠깐 알려준다 (보관함 목록은 화면 아래쪽이라)
-function setKeepMsg(text) {
+
+function markMoment() {
+  const { h, ms: raw, error } = nowPlaying();
+  if (error) return flashMark(error);
+  const ms = Math.round(raw / 1000) * 1000; // 순간은 초 단위로
+  const k = keepTrack(h);
+  if (!k.moments.some((m) => m.e == null && Math.abs(m.s - ms) < 2000)) k.moments = [...k.moments, { s: ms }].sort((a, b) => a.s - b.s);
+  saveKept();
+  flashMark(`★ ${fmt(ms)} 저장됨`);
+}
+
+// 구간: 한 번 누르면 시작, 다시 누르면 끝을 정해 저장. 다른 곡이 나오거나 오래 지나면 새 시작으로 친다.
+let rangeStart = null; // { id, s, at }
+const RANGE_MAX_WAIT = 3 * 60 * 1000;
+function markRange() {
+  const { h, ms: raw, error } = nowPlaying();
+  if (error) return flashMark(error);
+  const ms = Math.round(raw / 100) * 100; // 구간은 0.1초 단위로
+  const fresh = rangeStart && rangeStart.id === h.id && Date.now() - rangeStart.at < RANGE_MAX_WAIT;
+  if (!fresh) {
+    rangeStart = { id: h.id, s: ms, at: Date.now() };
+    return renderMarkButtons();
+  }
+  const s = rangeStart.s;
+  rangeStart = null;
+  if (ms - s < 300) {
+    renderMarkButtons();
+    return flashMark('끝은 시작보다 뒤여야 해요. 다시 시작을 눌러 주세요.');
+  }
+  const k = keepTrack(h);
+  k.moments = [...k.moments.filter((m) => m.s !== s || m.e !== ms), { s, e: ms }].sort((a, b) => a.s - b.s);
+  saveKept();
+  renderMarkButtons();
+  flashMark(`⟳ ${fmtP(s)}~${fmtP(ms)} 저장됨`);
+}
+
+function renderMarkButtons() {
+  for (const id of ['rRange', 'rangeEmbed']) {
+    const b = $(id);
+    b.classList.toggle('on', Boolean(rangeStart));
+    b.textContent = rangeStart ? `구간 끝 (${fmtP(rangeStart.s)}~)` : '구간 시작';
+  }
+}
+
+let markTimer = null;
+// 누른 버튼 줄에 잠깐 알려준다 (보관함 목록은 화면 아래쪽이라)
+function flashMark(text) {
   $('keepMsg').textContent = text;
   for (const id of ['rMark', 'markEmbed']) $(id).textContent = text;
-  clearTimeout(keepMsgTimer);
-  keepMsgTimer = setTimeout(() => {
+  clearTimeout(markTimer);
+  markTimer = setTimeout(() => {
     $('keepMsg').textContent = '';
-    for (const id of ['rMark', 'markEmbed']) $(id).textContent = '★ 이 순간 표시';
+    for (const id of ['rMark', 'markEmbed']) $(id).textContent = '★ 이 순간';
   }, 2500);
 }
 
-// 보관한 곡을 그 순간부터 재생
-async function playMoment(h, ms) {
+// ---- 구간 반복 ----
+// 앱 재생: 위치를 계산해 끝에 닿으면 시작으로 되돌린다(이음새가 조금 어긋날 수 있음).
+// 페이지 안 플레이어: 재생 위치 알림을 받아 같은 일을 한다.
+let loop = null; // { id, uri, s, e, startedAt, busyUntil }
+
+function stopLoop() {
+  if (!loop) return;
+  loop = null;
+  renderKeep();
+  renderRemote();
+}
+
+function loopTick() {
+  if (!loop || mode !== 'app' || !pb?.item) return;
+  const now = Date.now();
+  if (pb.item.id !== loop.id) {
+    if (now - loop.startedAt > 5000) stopLoop(); // 다른 곡으로 넘어감
+    return;
+  }
+  if (!pb.is_playing || now < loop.busyUntil) return;
+  if (position() >= loop.e || position() < loop.s - 2000) {
+    loop.busyUntil = now + 800;
+    pb = { ...pb, progress_ms: loop.s };
+    pbAt = now;
+    sp.seek(activeDevice(), loop.s).catch(() => {});
+  }
+}
+setInterval(loopTick, 100);
+
+function embedLoopCheck(posMs) {
+  if (!loop || mode === 'app' || !controller || current?.id !== loop.id) return;
+  const now = Date.now();
+  if (now < loop.busyUntil) return;
+  if (posMs >= loop.e) {
+    loop.busyUntil = now + 500;
+    controller.seek(loop.s / 1000);
+  }
+}
+
+// 보관한 곡을 그 순간부터 재생. 구간이면 반복 재생 (같은 구간을 다시 누르면 반복 멈춤)
+async function playMoment(h, m) {
+  if (m.e != null && loop && loop.id === h.id && loop.s === m.s && loop.e === m.e) return stopLoop();
   showNow(h, false);
+  loop = m.e == null ? null : { id: h.id, uri: h.uri, s: m.s, e: m.e, startedAt: Date.now(), busyUntil: Date.now() + 1500 };
+  renderKeep();
+  renderRemote();
   if (mode === 'app') {
     if (!sp.canControlPlayer()) return setStatus('앱으로 재생하려면 "앱 재생 권한 받기"를 눌러 다시 로그인하세요.', 'err');
     if (!deviceId) await loadDevices();
     if (!deviceId) return setStatus('재생할 장치가 없어요. Spotify 앱을 켜고 "장치 새로고침"을 누르세요.', 'err');
-    return control(() => sp.playTrack(deviceId, h.uri, ms));
+    return control(() => sp.playTrack(deviceId, h.uri, m.s));
   }
   if (!controller) return; // 플레이어가 아직 준비 안 됨
   controller.play();
-  setTimeout(() => controller.seek(ms / 1000), 1000); // 곡을 불러온 뒤 이동
+  setTimeout(() => controller.seek(m.s / 1000), 1000); // 곡을 불러온 뒤 이동
 }
 
 function removeKept(i) {
@@ -919,14 +1008,20 @@ function bindKeep() {
   });
   $('rMark').addEventListener('click', markMoment);
   $('markEmbed').addEventListener('click', markMoment);
+  $('rRange').addEventListener('click', markRange);
+  $('rangeEmbed').addEventListener('click', markRange);
   $('keep').addEventListener('click', (e) => {
     const t = e.target;
     const play = t.closest('[data-play]');
-    if (play) return playMoment(kept[play.dataset.play], Number(play.dataset.ms));
+    if (play) {
+      const k = kept[play.dataset.play];
+      return playMoment(k, k.moments[play.dataset.j]);
+    }
     const mdel = t.closest('[data-mdel]');
     if (mdel) {
       const k = kept[mdel.dataset.mdel];
-      k.moments = k.moments.filter((_, j) => j !== Number(mdel.dataset.j));
+      const [m] = k.moments.splice(Number(mdel.dataset.j), 1);
+      if (loop && loop.id === k.id && loop.s === m.s && loop.e === m.e) loop = null;
       return saveKept();
     }
     const del = t.closest('[data-kdel]');

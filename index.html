@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
 <header class="top">
@@ -154,7 +154,10 @@
           <button id="rToggle" type="button">재생</button>
           <button id="rFwd" type="button" class="ghost" aria-label="15초 앞으로">+15초</button>
         </div>
-        <button id="rMark" type="button" class="ghost mark">★ 이 순간 표시</button>
+        <div class="markRow">
+          <button id="rMark" type="button" class="ghost">★ 이 순간</button>
+          <button id="rRange" type="button" class="ghost">구간 시작</button>
+        </div>
         <div class="rRow">
           <button type="button" class="plAdd ghost">목록에 담기</button>
           <button type="button" class="digAgain">다른 곡 뽑기</button>
@@ -163,8 +166,11 @@
     </div>
 
     <div id="player" class="player"><p class="empty">조건을 정하고 <b>무작위 곡 뽑기</b>를 누르세요.</p></div>
-    <div id="embedRow" class="rRow">
-      <button id="markEmbed" type="button" class="ghost mark">★ 이 순간 표시</button>
+    <div id="embedRow">
+      <div class="markRow">
+        <button id="markEmbed" type="button" class="ghost">★ 이 순간</button>
+        <button id="rangeEmbed" type="button" class="ghost">구간 시작</button>
+      </div>
       <button id="digAgainEmbed" type="button" class="digAgain">다른 곡 뽑기</button>
     </div>
     <label class="auto"><input id="autoplay" type="checkbox" checked> 뽑으면 바로 재생</label>
@@ -172,7 +178,8 @@
     <div class="historyHead">
       <h2>보관함 <span id="keepCount"></span></h2>
     </div>
-    <p class="hint">'★ 이 순간 표시'를 누르면 곡과 지금 재생 위치가 저장돼요. 시간을 누르면 그 위치부터 재생해요. 기록과 달리 자동으로 지워지지 않아요.</p>
+    <p class="hint">'★ 이 순간'은 지금 위치를, '구간 시작' → '구간 끝'은 그 사이(샘플 후보)를 저장해요. ▶는 그 위치부터 재생, ⟳는 구간을 반복 재생(다시 누르면 멈춤)해요.
+      앱 재생은 반복 이음새가 조금 어긋날 수 있어요 — 정확한 루프는 작업 프로그램에서 잘라 주세요. 기록과 달리 자동으로 지워지지 않아요.</p>
     <ol id="keep" class="history keep"></ol>
     <p id="keepMsg" class="hint" aria-live="polite"></p>
 
@@ -185,7 +192,7 @@
     <button id="historyMore" type="button" class="ghost more" hidden></button>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">28</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">29</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -212,6 +219,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=28"></script>
+<script type="module" src="src/app.js?v=29"></script>
 </body>
 </html>
