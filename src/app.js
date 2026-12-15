@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=17';
-import { GENRE_GROUPS, LABEL_PRESETS } from './genres.js?v=17';
-import { findRandomTrack } from './generate.js?v=17';
-import * as sp from './spotify.js?v=17';
+import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=18';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=18';
+import { findRandomTrack } from './generate.js?v=18';
+import * as sp from './spotify.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -49,7 +49,9 @@ function renderLabels() {
   $('pickedLabels').innerHTML = state.labels.length
     ? state.labels.map((l) => `<button type="button" class="chip on" data-l="${esc(l)}" aria-label="${esc(l)} 빼기">${esc(l)} ✕</button>`).join('')
     : '<span class="none">레이블 상관없음</span>';
-  $('labelPresets').innerHTML = LABEL_PRESETS.map((l) => labelChip(l, picked)).join('');
+  $('labelPresets').innerHTML = LABEL_GROUPS.map(([name, desc, labels]) => `
+    <div class="group"><h3>${esc(name)}</h3><p class="gdesc">${esc(desc)}</p>
+      <div class="chips">${labels.map((l) => labelChip(l, picked)).join('')}</div></div>`).join('');
 }
 
 // ---- 레이블 이름 확인 ----

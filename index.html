@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <header class="top">
@@ -67,7 +67,7 @@
             <button id="checkLabels" type="button" class="ghost small">레이블 이름 확인</button>
             <p id="labelCheckNote" class="hint">목록 레이블을 Spotify에서 검색해 곡 수를 붙여요. 표기가 다르면 맞는 이름으로 바꿔요.</p>
           </div>
-          <div id="labelPresets" class="chips"></div>
+          <div id="labelPresets"></div>
         </details>
         <label class="auto"><input id="labelYear" type="checkbox"> 레이블에도 연도 조건 적용</label>
         <p class="hint">레이블이 고른 음반 안에서 무작위로 뽑아요. 장르 이름표가 없는 무명 음반도 나와요.
@@ -154,7 +154,7 @@
     <ol id="history" class="history"></ol>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">17</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">18</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -181,6 +181,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=17"></script>
+<script type="module" src="src/app.js?v=18"></script>
 </body>
 </html>
