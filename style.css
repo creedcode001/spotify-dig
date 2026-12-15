@@ -156,3 +156,15 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .history .del:hover { color: var(--err); }
 .more { width: 100%; margin-top: 8px; }
 .undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 6px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 14px; }
+.sets { margin: 0 0 8px; }
+.chip.set { border-style: dashed; }
+.mark { width: 100%; margin-top: 6px; }
+#embedRow { margin-top: 8px; }
+.keep li { display: block; }
+.kRow { display: flex; align-items: center; }
+.moments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 10px 58px; }
+.moment { display: inline-flex; align-items: center; }
+.moment .chip { font-variant-numeric: tabular-nums; }
+.mdel { min-height: 32px; width: 28px; padding: 0; border: 0; background: none; color: var(--mute); font-weight: 400; }
+.mdel:hover { color: var(--err); }
+.memo { flex: 1 1 200px; min-height: 36px; font-size: 14px; }

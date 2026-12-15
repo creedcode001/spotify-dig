@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=26';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS } from './genres.js?v=26';
-import { findRandomTrack } from './generate.js?v=26';
-import * as sp from './spotify.js?v=26';
+import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=27';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=27';
+import { findRandomTrack } from './generate.js?v=27';
+import * as sp from './spotify.js?v=27';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -49,6 +49,10 @@ function renderLabels() {
   $('pickedLabels').innerHTML = state.labels.length
     ? state.labels.map((l) => `<button type="button" class="chip on" data-l="${esc(l)}" aria-label="${esc(l)} 빼기">${esc(l)} ✕</button>`).join('')
     : '<span class="none">레이블 상관없음</span>';
+  $('labelSets').innerHTML = LABEL_SETS.map(([name, desc, labels], i) => {
+    const on = setLabels(labels).every((l) => picked.has(l));
+    return `<button type="button" class="chip set${on ? ' on' : ''}" data-set="${i}" aria-pressed="${on}" title="${esc(desc)}">${esc(name)} · ${esc(labels.map((l) => l.replace(/ Records$| Group$/, '')).join('·'))}</button>`;
+  }).join('');
   $('labelPresets').innerHTML = LABEL_GROUPS.map(([name, desc, labels]) => `
     <div class="group"><h3>${esc(name)}</h3><p class="gdesc">${esc(desc)}</p>
       <div class="chips">${labels.map((l) => labelChip(l, picked)).join('')}</div></div>`).join('');
@@ -128,6 +132,19 @@ async function checkAllLabels() {
   note.textContent = stopped
     ? `확인을 멈췄어요: ${stopped}`
     : [`검색되는 레이블 ${ok}곳`, zero && `0곡 ${zero}곳(Spotify에 없거나 표기가 많이 다름 — 그 레이블 음반의 '곡 정보'에서 실제 표기를 확인해 직접 추가하세요)`, failed && `오류 ${failed}곳(다시 확인을 눌러 보세요)`].filter(Boolean).join(', ');
+}
+
+// 묶음 안 레이블을 '이름 확인'에서 찾은 실제 표기로 바꾼다.
+const setLabels = (labels) => labels.map((l) => labelChecks[l]?.count ? labelChecks[l].use : l);
+
+// 묶음 전체가 이미 골라져 있으면 빼고, 아니면 빠진 것만 더한다.
+function toggleLabelSet(i) {
+  const labels = setLabels(LABEL_SETS[i][2]);
+  const all = labels.every((l) => state.labels.includes(l));
+  state.labels = all ? state.labels.filter((l) => !labels.includes(l)) : [...state.labels, ...labels.filter((l) => !state.labels.includes(l))];
+  save('dig.filters', state);
+  renderLabels();
+  renderLookup();
 }
 
 function toggleLabel(l) {
@@ -306,6 +323,10 @@ function bindFilters() {
   };
   $('pickedLabels').addEventListener('click', onLabelClick);
   $('labelPresets').addEventListener('click', onLabelClick);
+  $('labelSets').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-set]');
+    if (b) toggleLabelSet(Number(b.dataset.set));
+  });
   const addLabel = () => {
     const l = $('labelInput').value.trim();
     if (l && !state.labels.includes(l)) toggleLabel(l);
@@ -352,12 +373,16 @@ function bindFilters() {
 let controller = null;
 let pendingUri = null;
 let playOnReady = false;
+let embedPos = null; // 페이지 안 플레이어의 재생 위치 { uri, ms }
 
 function playerReady(api) {
   if (controller || !pendingUri) return;
   $('player').innerHTML = '<div id="embed"></div>';
   api.createController($('embed'), { uri: pendingUri, width: '100%', height: 352 }, (c) => {
     controller = c;
+    c.addListener('playback_update', (e) => {
+      embedPos = { uri: pendingUri, ms: e.data?.position ?? 0 };
+    });
     c.addListener('ready', () => {
       if (playOnReady) c.play();
       playOnReady = false;
@@ -406,7 +431,7 @@ function applyMode() {
   $('appCtl').hidden = !app;
   $('remote').hidden = !app;
   $('player').hidden = app;
-  $('digAgainEmbed').hidden = app;
+  $('embedRow').hidden = app;
   const needScope = sp.isLoggedIn() && !sp.canControlPlayer();
   $('relogin').hidden = !app || !needScope;
   if (app && sp.canControlPlayer()) {
@@ -695,7 +720,7 @@ function toEntry(track, found) {
 // 기록은 최근 10곡만 보여주고, '전체 보기'로 펼친다. 곡마다 ✕로 지울 수 있고 바로 되돌릴 수 있다.
 const HISTORY_SHOWN = 10;
 let historyOpen = false;
-let undo = null; // { entry, index, timer }
+let undo = null; // { restore, timer }
 
 function renderHistory() {
   $('historyCount').textContent = history.length ? `${history.length}곡` : '';
@@ -721,9 +746,17 @@ function deleteEntry(i) {
   if (!entry) return;
   save('dig.history', history);
   renderHistory();
+  showUndo(`"${entry.name}"을(를) 기록에서 지웠어요.`, () => {
+    history.splice(Math.min(i, history.length), 0, entry);
+    save('dig.history', history);
+    renderHistory();
+  });
+}
+// 지운 직후 몇 초 동안 '되돌리기'를 보여준다. restore: 되돌릴 때 할 일
+function showUndo(text, restore) {
   clearTimeout(undo?.timer);
-  undo = { entry, index: i, timer: setTimeout(hideUndo, 6000) };
-  $('undoText').textContent = `"${entry.name}"을(를) 기록에서 지웠어요.`;
+  undo = { restore, timer: setTimeout(hideUndo, 6000) };
+  $('undoText').textContent = text;
   $('undoBar').hidden = false;
 }
 function hideUndo() {
@@ -744,6 +777,7 @@ function showNow(h, play = true) {
   $('extBandcamp').href = ext.bandcamp;
   $('extDiscogs').href = ext.discogs;
   current = h;
+  renderKeepButton();
   $('plNote').textContent = '';
   renderPlaylistButtons();
   if (mode === 'app') {
@@ -752,6 +786,140 @@ function showNow(h, play = true) {
   } else {
     showInPlayer(h.uri, play);
   }
+}
+
+// ---- 보관함 ----
+// 마음에 든 곡을 '순간'(재생 위치, ms)과 메모와 함께 모아 둔다. 기록과 달리 자동으로 밀려나지 않는다.
+// [{ ...기록 항목, moments: [ms...], memo, keptAt }]
+let kept = load('dig.keep', []);
+const keptIndex = (id) => kept.findIndex((k) => k.id === id);
+
+function keepTrack(h) {
+  let i = keptIndex(h.id);
+  if (i < 0) {
+    kept = [{ ...h, moments: [], memo: '', keptAt: Date.now() }, ...kept];
+    i = 0;
+  }
+  return kept[i];
+}
+function saveKept() {
+  save('dig.keep', kept);
+  renderKeep();
+  renderKeepButton();
+}
+
+function renderKeepButton() {
+  const b = $('keepNow');
+  const has = current && keptIndex(current.id) >= 0;
+  b.textContent = has ? '보관함에 있음 ✓' : '보관함에 넣기';
+  b.disabled = !current || has;
+}
+
+function renderKeep() {
+  $('keepCount').textContent = kept.length ? `${kept.length}곡` : '';
+  $('keep').innerHTML = kept.length
+    ? kept.map((h, i) => `
+      <li>
+        <div class="kRow">
+          <button type="button" class="item" data-k="${i}">
+            ${h.image ? `<img src="${esc(h.image)}" alt="" width="48" height="48" loading="lazy">` : '<span class="noimg"></span>'}
+            <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.label ? ` · ${esc(h.label)}` : ''}</span></span>
+          </button>
+          <a href="${esc(h.url)}" target="_blank" rel="noopener" class="open" aria-label="Spotify에서 열기">↗</a>
+          <button type="button" class="del" data-kdel="${i}" aria-label="${esc(h.name)} 보관함에서 빼기">✕</button>
+        </div>
+        <div class="moments">${h.moments.map((ms, j) => `
+          <span class="moment"><button type="button" class="chip" data-play="${i}" data-ms="${ms}" aria-label="${fmt(ms)}부터 재생">▶ ${fmt(ms)}</button><button type="button" class="mdel" data-mdel="${i}" data-j="${j}" aria-label="${fmt(ms)} 지우기">✕</button></span>`).join('')}
+          <input class="memo" data-memo="${i}" value="${esc(h.memo)}" placeholder="메모 (예: 드럼 브레이크, 인트로 피아노)" aria-label="${esc(h.name)} 메모">
+        </div>
+      </li>`).join('')
+    : '<li class="none">아직 보관한 곡이 없어요.</li>';
+}
+
+// 지금 재생 위치를 '순간'으로 저장. 앱 재생이면 앱에서 실제로 나오는 곡 기준.
+function markMoment() {
+  let h;
+  let ms;
+  if (mode === 'app') {
+    if (!pb?.item) return setKeepMsg('재생 중인 곡이 없어요. 재생한 다음 눌러 주세요.');
+    const id = pb.item.id;
+    h = history.find((x) => x.id === id) ?? (current?.id === id ? current : toEntry(pb.item, {}));
+    ms = position();
+  } else {
+    if (!current) return setKeepMsg('먼저 곡을 뽑아 주세요.');
+    h = current;
+    ms = embedPos?.uri === current.uri ? embedPos.ms : 0;
+  }
+  ms = Math.round(ms / 1000) * 1000; // 초 단위로
+  const k = keepTrack(h);
+  if (!k.moments.some((m) => Math.abs(m - ms) < 2000)) k.moments = [...k.moments, ms].sort((a, b) => a - b);
+  saveKept();
+  setKeepMsg(`★ ${fmt(ms)} 저장됨`);
+}
+let keepMsgTimer = null;
+// 누른 버튼 글자로 잠깐 알려준다 (보관함 목록은 화면 아래쪽이라)
+function setKeepMsg(text) {
+  $('keepMsg').textContent = text;
+  for (const id of ['rMark', 'markEmbed']) $(id).textContent = text;
+  clearTimeout(keepMsgTimer);
+  keepMsgTimer = setTimeout(() => {
+    $('keepMsg').textContent = '';
+    for (const id of ['rMark', 'markEmbed']) $(id).textContent = '★ 이 순간 표시';
+  }, 2500);
+}
+
+// 보관한 곡을 그 순간부터 재생
+async function playMoment(h, ms) {
+  showNow(h, false);
+  if (mode === 'app') {
+    if (!sp.canControlPlayer()) return setStatus('앱으로 재생하려면 "앱 재생 권한 받기"를 눌러 다시 로그인하세요.', 'err');
+    if (!deviceId) await loadDevices();
+    if (!deviceId) return setStatus('재생할 장치가 없어요. Spotify 앱을 켜고 "장치 새로고침"을 누르세요.', 'err');
+    return control(() => sp.playTrack(deviceId, h.uri, ms));
+  }
+  if (!controller) return; // 플레이어가 아직 준비 안 됨
+  controller.play();
+  setTimeout(() => controller.seek(ms / 1000), 1000); // 곡을 불러온 뒤 이동
+}
+
+function bindKeep() {
+  $('keepNow').addEventListener('click', () => {
+    if (!current) return;
+    keepTrack(current);
+    saveKept();
+  });
+  $('rMark').addEventListener('click', markMoment);
+  $('markEmbed').addEventListener('click', markMoment);
+  $('keep').addEventListener('click', (e) => {
+    const t = e.target;
+    const play = t.closest('[data-play]');
+    if (play) return playMoment(kept[play.dataset.play], Number(play.dataset.ms));
+    const mdel = t.closest('[data-mdel]');
+    if (mdel) {
+      const k = kept[mdel.dataset.mdel];
+      k.moments = k.moments.filter((_, j) => j !== Number(mdel.dataset.j));
+      return saveKept();
+    }
+    const del = t.closest('[data-kdel]');
+    if (del) {
+      const i = Number(del.dataset.kdel);
+      const [entry] = kept.splice(i, 1);
+      saveKept();
+      return showUndo(`"${entry.name}"을(를) 보관함에서 뺐어요.`, () => {
+        kept.splice(Math.min(i, kept.length), 0, entry);
+        saveKept();
+      });
+    }
+    const item = t.closest('[data-k]');
+    if (item) showNow(kept[item.dataset.k]);
+  });
+  // 메모는 입력을 마치면(칸을 벗어나면) 저장
+  $('keep').addEventListener('change', (e) => {
+    const i = e.target.dataset?.memo;
+    if (i == null) return;
+    kept[i].memo = e.target.value.trim();
+    save('dig.keep', kept);
+  });
 }
 
 function bindHistory() {
@@ -763,11 +931,10 @@ function bindHistory() {
   });
   $('undoBtn').addEventListener('click', () => {
     if (!undo) return;
-    history.splice(Math.min(undo.index, history.length), 0, undo.entry);
-    save('dig.history', history);
-    clearTimeout(undo.timer);
+    const { restore, timer } = undo;
+    clearTimeout(timer);
     hideUndo();
-    renderHistory();
+    restore();
   });
   $('historyMore').addEventListener('click', () => {
     historyOpen = !historyOpen;
@@ -925,6 +1092,8 @@ async function start() {
   bindRemote();
   bindLookup();
   bindPlaylist();
+  bindKeep();
+  renderKeep();
   $('filters').addEventListener('submit', dig);
   // 플레이어의 '다른 곡 뽑기': 지금 조건 그대로 한 곡 더
   for (const b of document.querySelectorAll('.digAgain')) b.addEventListener('click', () => $('filters').requestSubmit());

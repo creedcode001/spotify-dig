@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <header class="top">
@@ -56,6 +56,7 @@
 
       <fieldset>
         <legend>레이블</legend>
+        <div id="labelSets" class="chips sets"></div>
         <div id="pickedLabels" class="chips picked"></div>
         <div class="add">
           <input id="labelInput" placeholder="레이블 직접 입력 (예: Numero Group)" autocomplete="off">
@@ -112,6 +113,7 @@
         <a id="openWeb" class="btn ghost" target="_blank" rel="noopener">웹에서 열기</a>
         <button id="copyLink" class="ghost" type="button">링크 복사</button>
         <button id="genreOfNow" class="ghost" type="button">곡 정보·장르</button>
+        <button id="keepNow" class="ghost" type="button">보관함에 넣기</button>
       </div>
       <div class="links ext" aria-label="다른 사이트에서 찾기">
         <span>다른 곳에서 찾기</span>
@@ -152,6 +154,7 @@
           <button id="rToggle" type="button">재생</button>
           <button id="rFwd" type="button" class="ghost" aria-label="15초 앞으로">+15초</button>
         </div>
+        <button id="rMark" type="button" class="ghost mark">★ 이 순간 표시</button>
         <div class="rRow">
           <button type="button" class="plAdd ghost">목록에 담기</button>
           <button type="button" class="digAgain">다른 곡 뽑기</button>
@@ -160,8 +163,18 @@
     </div>
 
     <div id="player" class="player"><p class="empty">조건을 정하고 <b>무작위 곡 뽑기</b>를 누르세요.</p></div>
-    <button id="digAgainEmbed" type="button" class="digAgain">다른 곡 뽑기</button>
+    <div id="embedRow" class="rRow">
+      <button id="markEmbed" type="button" class="ghost mark">★ 이 순간 표시</button>
+      <button id="digAgainEmbed" type="button" class="digAgain">다른 곡 뽑기</button>
+    </div>
     <label class="auto"><input id="autoplay" type="checkbox" checked> 뽑으면 바로 재생</label>
+
+    <div class="historyHead">
+      <h2>보관함 <span id="keepCount"></span></h2>
+    </div>
+    <p class="hint">'★ 이 순간 표시'를 누르면 곡과 지금 재생 위치가 저장돼요. 시간을 누르면 그 위치부터 재생해요. 기록과 달리 자동으로 지워지지 않아요.</p>
+    <ol id="keep" class="history keep"></ol>
+    <p id="keepMsg" class="hint" aria-live="polite"></p>
 
     <div class="historyHead">
       <h2>기록 <span id="historyCount"></span></h2>
@@ -172,7 +185,7 @@
     <button id="historyMore" type="button" class="ghost more" hidden></button>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">26</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">27</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -199,6 +212,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=26"></script>
+<script type="module" src="src/app.js?v=27"></script>
 </body>
 </html>

@@ -209,7 +209,9 @@ export async function getDevices() {
 }
 // 지금 재생 상태. 아무것도 재생 중이 아니면 null.
 export const getPlayback = () => api('/me/player', { additional_types: 'track' });
-export const playTrack = (deviceId, uri) => api('/me/player/play', { device_id: deviceId }, { method: 'PUT', body: { uris: [uri] } });
+// positionMs: 그 위치부터 재생 (보관함의 '순간')
+export const playTrack = (deviceId, uri, positionMs = 0) =>
+  api('/me/player/play', { device_id: deviceId }, { method: 'PUT', body: { uris: [uri], ...(positionMs ? { position_ms: Math.round(positionMs) } : {}) } });
 export const resume = (deviceId) => api('/me/player/play', { device_id: deviceId }, { method: 'PUT' });
 export const pause = (deviceId) => api('/me/player/pause', { device_id: deviceId }, { method: 'PUT' });
 export const seek = (deviceId, ms) => api('/me/player/seek', { device_id: deviceId, position_ms: Math.round(ms) }, { method: 'PUT' });

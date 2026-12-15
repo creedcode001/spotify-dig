@@ -37,6 +37,10 @@ export const LABEL_GROUPS = [
     'KPM', 'De Wolfe Music', 'Bruton Music', 'Sonoton', 'Be With Records', 'Cinedelic Records',
   ]],
 ];
+// 한 번에 고르는 레이블 묶음. [이름, 설명, 레이블들]
+export const LABEL_SETS = [
+  ['칸예 계열', '2018년 와이오밍 앨범들(ye·Daytona·K.T.S.E. 등) 샘플이 많이 나온 재발매 레이블', ['Now-Again Records', 'Numero Group', 'Light In The Attic']],
+];
 export const LABEL_PRESETS = LABEL_GROUPS.flatMap(([, , labels]) => labels);
 
 // 이름이 흔해서 레이블 칸만으로는 구분이 안 되는 레이블: 저작권 줄(또는 레이블 칸)에 모회사 이름이 있어야 인정한다.
