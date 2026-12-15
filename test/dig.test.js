@@ -216,3 +216,11 @@ test('레이블 이름 표기 후보', async () => {
   assert.deepEqual(labelVariants('Soul Jazz Records').slice(0, 3), ['Soul Jazz Records', 'Soul Jazz', 'Soul Jazz Recordings']);
   assert.ok(labelVariants('The Numero Group').includes('Numero Group'));
 });
+
+test('원래 연도 짐작: 저작권 줄의 더 이른 연도', async () => {
+  const { originalYearHint } = await import('../src/dig.js');
+  assert.equal(originalYearHint(['© 2016 Numero Group', '℗ 1975 Jewel Records'], '2016-05-13'), 1975);
+  assert.equal(originalYearHint(['© 2015 Numero Group', '℗ 2015 Numero Group'], '2015-06-23'), null);
+  assert.equal(originalYearHint(['℗ 1968, 2010 Sundazed Music'], '2010'), 1968);
+  assert.equal(originalYearHint([], '1999'), null);
+});

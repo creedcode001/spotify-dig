@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=18';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=18';
-import { findRandomTrack } from './generate.js?v=18';
-import * as sp from './spotify.js?v=18';
+import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, thisYear } from './dig.js?v=19';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_PRESETS } from './genres.js?v=19';
+import { findRandomTrack } from './generate.js?v=19';
+import * as sp from './spotify.js?v=19';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -168,6 +168,11 @@ function renderLookup() {
 const ALBUM_TYPES = { album: '정규 앨범', single: '싱글·EP', compilation: '모음집' };
 
 // 앨범의 내부 정보 + 레이블 검색이 먹히는지 시험 (label:"이름"으로 검색한 결과 개수)
+function origYearText(a) {
+  const y = originalYearHint((a.copyrights ?? []).map((c) => c.text), a.release_date);
+  return y ? `${y}년 무렵 (저작권 줄 기준 짐작 — 발매일은 재발매 날짜)` : '알 수 없음 (저작권 줄에 더 이른 연도 없음)';
+}
+
 async function albumInfo(a, t) {
   const copyrights = (a.copyrights ?? []).map((c) => `${c.type === 'P' ? '℗' : '©'} ${c.text.replace(/^\s*(?:[©℗]|\((?:p|c)\))\s*/i, '')}`);
   const names = [...new Set([a.label, ...(a.copyrights ?? []).map((c) => labelFromCopyright(c.text))].filter(Boolean))].slice(0, 3);
@@ -183,6 +188,7 @@ async function albumInfo(a, t) {
       ['앨범', a.name],
       ['종류', ALBUM_TYPES[a.album_type] ?? a.album_type],
       ['발매일', a.release_date],
+      ['원래 연도', origYearText(a)],
       ['곡 수', a.total_tracks],
       ['레이블 칸', a.label ?? '(Spotify가 안 줌)'],
       ['ISRC', t?.external_ids?.isrc],

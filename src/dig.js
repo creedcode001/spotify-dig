@@ -185,3 +185,14 @@ export function labelVariants(name) {
   const base = n.replace(/\s+(Records|Recordings|Music)$/i, '');
   return [...new Set([n, `${base} Records`, base, `${base} Recordings`, `${base} Music`, n.replace(/^The\s+/i, '')])];
 }
+
+// 원래 발매 연도 짐작: 저작권 줄(℗·©)에 발매일보다 이른 연도가 있으면 그게 원래 녹음·발매 연도일 가능성이 크다.
+// 예: 발매일 2016, "℗ 1975 Jewel Records" → 1975. 재발매 연도만 적힌 경우(Numero 등)는 알 수 없음(null).
+export function originalYearHint(copyrightTexts, releaseDate) {
+  const released = Number.parseInt(String(releaseDate ?? '').slice(0, 4), 10);
+  const years = (copyrightTexts ?? [])
+    .flatMap((t) => String(t).match(/\b(19\d{2}|20\d{2})\b/g) ?? [])
+    .map(Number)
+    .filter((y) => y >= 1900 && (!released || y < released));
+  return years.length ? Math.min(...years) : null;
+}
