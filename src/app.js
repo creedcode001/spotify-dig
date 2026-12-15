@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, labelFromCopyright, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=16';
-import { GENRE_GROUPS, LABEL_PRESETS } from './genres.js?v=16';
-import { findRandomTrack } from './generate.js?v=16';
-import * as sp from './spotify.js?v=16';
+import { LANGUAGES, labelFromCopyright, labelVariants, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=17';
+import { GENRE_GROUPS, LABEL_PRESETS } from './genres.js?v=17';
+import { findRandomTrack } from './generate.js?v=17';
+import * as sp from './spotify.js?v=17';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -49,7 +49,66 @@ function renderLabels() {
   $('pickedLabels').innerHTML = state.labels.length
     ? state.labels.map((l) => `<button type="button" class="chip on" data-l="${esc(l)}" aria-label="${esc(l)} 빼기">${esc(l)} ✕</button>`).join('')
     : '<span class="none">레이블 상관없음</span>';
-  $('labelPresets').innerHTML = LABEL_PRESETS.map((l) => `<button type="button" class="chip${picked.has(l) ? ' on' : ''}" data-l="${esc(l)}" aria-pressed="${picked.has(l)}">${esc(l)}</button>`).join('');
+  $('labelPresets').innerHTML = LABEL_PRESETS.map((l) => labelChip(l, picked)).join('');
+}
+
+// ---- 레이블 이름 확인 ----
+// 목록의 레이블마다 label:"이름" 검색 결과 수를 세고, 0곡이면 비슷한 표기로 다시 찾아 맞는 이름을 기억한다.
+// { [목록 이름]: { use: 실제로 검색되는 이름, count } }
+let labelChecks = load('dig.labelChecks', {});
+const fmtCount = (n) => (n >= 100 ? '100곡+' : `${n}곡`); // 개발자 모드는 결과 수를 100에서 자르는 듯
+
+function labelChip(l, picked) {
+  const c = labelChecks[l];
+  const use = c?.use ?? l;
+  const on = picked.has(use);
+  const note = !c ? '' : c.count ? ` · ${fmtCount(c.count)}` : ' · 0곡';
+  const renamed = c && c.count && c.use !== l ? ` title="Spotify 표기: ${esc(c.use)}"` : '';
+  return `<button type="button" class="chip${on ? ' on' : ''}${c && !c.count ? ' zero' : ''}" data-l="${esc(use)}" aria-pressed="${on}"${renamed}>${esc(use)}${note}</button>`;
+}
+
+async function probeLabel(name) {
+  for (const v of labelVariants(name)) {
+    const count = await sp.countTracks(`label:"${v.replaceAll('"', '')}"`);
+    if (count) return { use: v, count };
+  }
+  return { use: name, count: 0 };
+}
+
+let checking = false;
+async function checkAllLabels() {
+  if (checking) return;
+  if (!sp.isLoggedIn()) return setStatus('먼저 설정에서 Spotify에 로그인하세요.', 'err');
+  checking = true;
+  const btn = $('checkLabels');
+  btn.disabled = true;
+  const queue = [...LABEL_PRESETS];
+  let done = 0;
+  const worker = async () => {
+    while (queue.length) {
+      const name = queue.shift();
+      try {
+        labelChecks[name] = await probeLabel(name);
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) {
+          queue.length = 0;
+          setStatus(err.message, 'err');
+        }
+      }
+      done++;
+      btn.textContent = `확인 중… ${done}/${LABEL_PRESETS.length}`;
+      renderLabels();
+    }
+  };
+  await Promise.all([worker(), worker()]); // 너무 빨리 부르지 않게 두 개씩
+  save('dig.labelChecks', labelChecks);
+  const zero = LABEL_PRESETS.filter((l) => labelChecks[l] && !labelChecks[l].count).length;
+  btn.textContent = '레이블 이름 다시 확인';
+  btn.disabled = false;
+  checking = false;
+  $('labelCheckNote').textContent = zero
+    ? `0곡인 레이블 ${zero}곳은 Spotify에 없거나 표기가 많이 달라요. 그 레이블 음반의 '곡 정보'에서 실제 표기를 확인해 직접 추가하세요.`
+    : '모든 레이블이 검색돼요.';
 }
 
 function toggleLabel(l) {
@@ -234,6 +293,7 @@ function bindFilters() {
       addLabel();
     }
   });
+  $('checkLabels').addEventListener('click', checkAllLabels);
   $('labelYear').addEventListener('change', () => {
     state.labelYear = $('labelYear').checked;
     save('dig.filters', state);

@@ -209,3 +209,10 @@ test('무작위 곡: 레이블 + 연도 조건 켜면 연도도 넣는다', asyn
   }, { emptyYears: new Map() });
   assert.match(qs[0], /year:2015 label:"Numero Group"$/);
 });
+
+test('레이블 이름 표기 후보', async () => {
+  const { labelVariants } = await import('../src/dig.js');
+  assert.deepEqual(labelVariants('Numero Group').slice(0, 3), ['Numero Group', 'Numero Group Records', 'Numero Group Recordings']);
+  assert.deepEqual(labelVariants('Soul Jazz Records').slice(0, 3), ['Soul Jazz Records', 'Soul Jazz', 'Soul Jazz Recordings']);
+  assert.ok(labelVariants('The Numero Group').includes('Numero Group'));
+});

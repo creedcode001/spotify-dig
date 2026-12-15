@@ -177,3 +177,11 @@ export function labelFromCopyright(text) {
     .trim();
   return t || null;
 }
+
+// 레이블 이름 표기 후보. Spotify 표기와 조금 다를 때(Records 유무, The 유무 등) 차례로 시도한다.
+export function labelVariants(name) {
+  const n = String(name ?? '').trim();
+  if (!n) return [];
+  const base = n.replace(/\s+(Records|Recordings|Music)$/i, '');
+  return [...new Set([n, `${base} Records`, base, `${base} Recordings`, `${base} Music`, n.replace(/^The\s+/i, '')])];
+}

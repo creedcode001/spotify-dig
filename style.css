@@ -136,3 +136,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 14px; }
 .info dt { color: var(--mute); }
 .info dd { margin: 0; overflow-wrap: anywhere; }
+.chip.zero { opacity: 0.55; border-style: dashed; }
+.probe { display: grid; gap: 4px; margin-top: 8px; justify-items: start; }
+.probe .hint { margin: 0; }
