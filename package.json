@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
+    "bump": "node scripts/bump.mjs",
     "start": "npx --yes serve -l 5173 ."
   }
 }

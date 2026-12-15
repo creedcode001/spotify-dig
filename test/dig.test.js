@@ -105,3 +105,13 @@ test('무작위 곡: 끝까지 못 찾으면 시도한 검색어와 이유를 �
   assert.ok(r.tried.length > 0);
   assert.ok(r.stats.empty > 0);
 });
+
+test('무작위 곡: 이미 다 뽑은 곡뿐이면 실패 대신 다시 들려준다', async () => {
+  const r = await findRandomTrack(
+    { range: { from: 1970, to: 1971 }, genres: ['zeuhl'], lang: 'any' },
+    async () => ({ total: 1, items: [track('m', 'De Futura')] }),
+    { seen: new Set(['m']), emptyYears: new Map() },
+  );
+  assert.equal(r.track.id, 'm');
+  assert.equal(r.repeated, true);
+});

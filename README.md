@@ -18,4 +18,5 @@
 ## 개발
 - 파일: `index.html`, `style.css`, `src/` (`dig.js` 순수 로직, `generate.js` 뽑기, `spotify.js` 로그인·검색, `app.js` 화면)
 - 테스트: `npm test` (Node 20+, 설치할 것 없음)
+- 올리기 전에 `npm run bump`: 파일 주소의 `?v=` 숫자를 올려서 브라우저가 옛 파일을 쓰지 않게 한다
 - 로컬 실행: `npm start` → http://localhost:5173 (Spotify Redirect URI에 `http://127.0.0.1:5173/`도 추가하고 그 주소로 열기)

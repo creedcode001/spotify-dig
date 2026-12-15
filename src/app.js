@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, normalizeRange, thisYear } from './dig.js';
-import { GENRE_GROUPS } from './genres.js';
-import { findRandomTrack } from './generate.js';
-import * as sp from './spotify.js';
+import { LANGUAGES, normalizeRange, thisYear } from './dig.js?v=9';
+import { GENRE_GROUPS } from './genres.js?v=9';
+import { findRandomTrack } from './generate.js?v=9';
+import * as sp from './spotify.js?v=9';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -427,17 +427,21 @@ async function dig(e) {
       },
     );
     if (!found.track) {
-      const { empty, filtered } = found.stats;
-      const why = [empty && `결과 없음 ${empty}번`, filtered && `언어·이미 뽑은 곡으로 걸러짐 ${filtered}번`].filter(Boolean).join(', ');
-      setStatus(`조건에 맞는 곡을 못 찾았어요 (${why}). 연도 범위를 넓히거나 장르·언어 조건을 줄여 보세요.`, 'err');
+      const g = state.genres.length ? `"${state.genres.join('", "')}" 장르로 ` : '';
+      const msg = found.stats.filtered
+        ? `${range.from}~${range.to}년 ${g}검색은 되지만, 고른 언어에 맞는 곡이 없어요. 언어를 "상관없음"으로 바꿔 보세요.`
+        : `Spotify에 ${g}${range.from}~${range.to}년 곡이 하나도 없어요. 장르 이름 철자를 확인하세요 (Spotify 장르명, 영어).`;
+      setStatus(msg, 'err');
       return;
     }
     const entry = toEntry(found.track, found);
-    history = [entry, ...history].slice(0, MAX_HISTORY);
+    // 다시 나온 곡은 기록에 겹쳐 쌓지 않고 맨 위로 올린다
+    history = [entry, ...history.filter((h) => h.id !== entry.id)].slice(0, MAX_HISTORY);
     save('dig.history', history);
     renderHistory();
+    if (found.repeated) setStatus('조건에 맞는 새 곡이 없어서 이미 뽑았던 곡을 다시 골랐어요.');
     showNow(entry);
-    setStatus('');
+    if (!found.repeated) setStatus('');
   } catch (err) {
     setStatus(err.message || '알 수 없는 오류가 났어요.', 'err');
     if (err.status === 401) openSettings();

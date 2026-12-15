@@ -1,6 +1,6 @@
 // 조건에 맞는 무작위 곡 하나 찾기.
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
-import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js';
+import { buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=9';
 
 // 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
 export const YEAR_ATTEMPTS = 8;
@@ -33,10 +33,12 @@ export async function findRandomTrack(opts, search, ctx = {}) {
   const { limit = 10, seen = new Set(), rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears } = ctx;
   const tried = [];
   const stats = { empty: 0, filtered: 0 }; // 결과 0개였던 검색 / 결과는 있었지만 언어·중복으로 걸러진 검색
-  const fits = (items) => items.filter((t) => t?.id && !seen.has(t.id) && matchesLanguage(t, opts.lang));
+  // allowSeen: 최후의 수단으로 이미 뽑은 곡도 허용 (같은 곡이 다시 나오는 게 실패보다 낫다)
+  const fitsWith = (allowSeen) => (items) => items.filter((t) => t?.id && (allowSeen || !seen.has(t.id)) && matchesLanguage(t, opts.lang));
 
-  // 검색어 하나로 찾아 보기. 결과가 있으면 무작위 위치의 페이지를 최대 2번 본다.
-  async function tryQuery(q) {
+  // 검색어 하나로 찾아 보기. 결과가 있으면 무작위 위치의 페이지를 몇 번 본다.
+  async function tryQuery(q, { pages = PAGES_PER_QUERY, allowSeen = false } = {}) {
+    const fits = fitsWith(allowSeen);
     tried.push(q);
     onAttempt({ query: q });
     const first = await search(q, { offset: 0, market: opts.market });
@@ -44,7 +46,7 @@ export async function findRandomTrack(opts, search, ctx = {}) {
       stats.empty++;
       return { empty: true };
     }
-    for (let i = 0; i < PAGES_PER_QUERY; i++) {
+    for (let i = 0; i < pages; i++) {
       const offset = pickOffset(first.total, limit, rand);
       // Spotify가 알려준 전체 개수가 실제보다 클 때가 있어서, 빈 페이지면 첫 페이지로 대신한다
       const page = offset === 0 ? first : await search(q, { offset, market: opts.market });
@@ -80,13 +82,19 @@ export async function findRandomTrack(opts, search, ctx = {}) {
     }
   }
 
-  // 2) 그래도 못 찾으면 범위 전체를 한 번에 검색 (곡이 있는 해에서 반드시 나온다)
+  // 2) 그래도 못 찾으면 범위 전체를 한 번에 검색 (곡이 있는 해에서 반드시 나온다).
+  //    언어로 걸러지는 경우를 대비해 페이지를 더 많이 보고, 마지막엔 이미 뽑은 곡도 허용한다.
   const { from, to } = opts.range;
   const years = from === to ? from : `${from}-${to}`;
-  for (const genre of genres.slice().sort(() => rand() - 0.5).slice(0, 3)) {
-    const q = buildQuery({ seed: '', year: years, genre }).trim();
-    const r = await tryQuery(q);
-    if (r.track) return { track: r.track, query: q, genre };
+  const shuffled = genres.slice().sort(() => rand() - 0.5);
+  for (const allowSeen of [false, true]) {
+    for (const genre of shuffled) {
+      const q = buildQuery({ seed: '', year: years, genre }).trim();
+      const r = await tryQuery(q, { pages: 5, allowSeen });
+      if (r.track) return { track: r.track, query: q, genre, repeated: allowSeen && seen.has(r.track.id) };
+    }
   }
+  // 여기까지 오면 범위 전체에서도 결과가 0개(장르 이름이 Spotify에 없음)이거나,
+  // 언어 조건에 맞는 곡이 전혀 없는 경우뿐이다.
   return { track: null, tried, stats };
 }
