@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=13';
-import { GENRE_GROUPS } from './genres.js?v=13';
-import { findRandomTrack } from './generate.js?v=13';
-import * as sp from './spotify.js?v=13';
+import { LANGUAGES, normalizeRange, parseSpotifyLink, thisYear } from './dig.js?v=14';
+import { GENRE_GROUPS } from './genres.js?v=14';
+import { findRandomTrack } from './generate.js?v=14';
+import * as sp from './spotify.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -22,7 +22,7 @@ const MARKETS = [
   ['AR', '아르헨티나'], ['NG', '나이지리아'], ['TR', '튀르키예'], ['IN', '인도'], ['TW', '대만'], ['HK', '홍콩'],
 ];
 
-const state = load('dig.filters', { from: '', to: '', genres: [], lang: 'any', market: '' });
+const state = { genreMode: 'tag', ...load('dig.filters', { from: '', to: '', genres: [], lang: 'any', market: '' }) };
 
 function renderOptions() {
   $('yearFrom').max = $('yearTo').max = NOW;
@@ -49,6 +49,7 @@ function syncInputs() {
   $('yearTo').value = state.to;
   $('lang').value = state.lang;
   $('market').value = state.market;
+  for (const r of document.querySelectorAll('input[name=by]')) r.checked = r.value === state.genreMode;
   renderGenres();
 }
 
@@ -152,6 +153,12 @@ function bindFilters() {
       state.to = $('yearTo').value;
       state.lang = $('lang').value;
       state.market = $('market').value;
+      save('dig.filters', state);
+    });
+  }
+  for (const r of document.querySelectorAll('input[name=by]')) {
+    r.addEventListener('change', () => {
+      state.genreMode = r.value;
       save('dig.filters', state);
     });
   }
@@ -425,6 +432,7 @@ function toEntry(track, found) {
     cover: imgs[0]?.url ?? '', // 가장 큰 표지
     url: track.external_urls?.spotify ?? `https://open.spotify.com/track/${track.id}`,
     genre: found.genre,
+    by: found.by,
     query: found.query,
     at: Date.now(),
   };
@@ -437,7 +445,7 @@ function renderHistory() {
       <li>
         <button type="button" class="item" data-i="${i}">
           ${h.image ? `<img src="${esc(h.image)}" alt="" width="48" height="48" loading="lazy">` : '<span class="noimg"></span>'}
-          <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.genre ? ` · ${esc(h.genre)}` : ''}</span></span>
+          <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.genre ? ` · ${h.by === 'text' ? `"${esc(h.genre)}" 글자` : esc(h.genre)}` : ''}</span></span>
         </button>
         <a href="${esc(h.url)}" target="_blank" rel="noopener" class="open" aria-label="Spotify에서 열기">↗</a>
       </li>`).join('')
@@ -514,7 +522,7 @@ async function dig(e) {
   const range = normalizeRange($('yearFrom').value, $('yearTo').value);
   try {
     const found = await findRandomTrack(
-      { range, genres: state.genres, lang: $('lang').value, market: $('market').value || undefined },
+      { range, genres: state.genres, genreMode: state.genreMode, lang: $('lang').value, market: $('market').value || undefined },
       sp.searchTracks,
       {
         limit: sp.SEARCH_LIMIT,

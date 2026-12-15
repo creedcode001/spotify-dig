@@ -157,3 +157,20 @@ test('Spotify 링크 읽기', async () => {
   assert.deepEqual(parseSpotifyLink('https://open.spotify.com/artist/4uLU6hMCjMI75M1A2tKUQC'), { type: 'artist', id: '4uLU6hMCjMI75M1A2tKUQC' });
   assert.equal(parseSpotifyLink('King Crimson'), null);
 });
+
+test('검색어: 글자 방식은 장르를 따옴표 글자로 넣는다', () => {
+  assert.equal(buildQuery({ seed: '', year: 1972, genre: 'gospel', by: 'text' }), '"gospel" year:1972');
+  assert.equal(buildQuery({ seed: '', year: 1972, genre: 'gospel', by: 'tag' }), 'year:1972 genre:"gospel"');
+  assert.equal(buildQuery({ seed: '', year: '1970-1979', genre: null, by: 'text' }), 'year:1970-1979');
+});
+
+test('무작위 곡: 섞어서 모드는 이름표와 글자 검색을 둘 다 쓴다', async () => {
+  const qs = new Set();
+  for (let i = 0; i < 40; i++) {
+    await findRandomTrack({ range: { from: 1972, to: 1972 }, genres: ['gospel'], lang: 'any', genreMode: 'mix' }, async (q) => {
+      qs.add(q.startsWith('"') ? 'text' : 'tag');
+      return { total: 1, items: [track('g' + i, 'Walk With Me')] };
+    }, { emptyYears: new Map() });
+  }
+  assert.deepEqual([...qs].sort(), ['tag', 'text']);
+});

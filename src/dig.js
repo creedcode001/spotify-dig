@@ -55,10 +55,15 @@ export function randomSeed(lang, rand = Math.random) {
 }
 
 // Spotify 검색어. genre에 공백이 있으면 따옴표로 묶어야 한 장르로 인식된다.
-export function buildQuery({ seed, year, genre }) {
-  const parts = [seed, `year:${year}`];
-  if (genre) parts.push(`genre:"${genre.replaceAll('"', '')}"`);
-  return parts.join(' ');
+// by: 'tag' = Spotify 장르 이름표로 찾기(정확, 이름표 없는 아티스트는 안 나옴)
+//     'text' = 곡·앨범·아티스트 이름에 그 글자가 있는 것 찾기(이름표 없어도 나옴)
+export function buildQuery({ seed, year, genre, by = 'tag' }) {
+  const g = genre?.replaceAll('"', '');
+  const parts = [seed];
+  if (g && by === 'text') parts.push(`"${g}"`);
+  parts.push(`year:${year}`);
+  if (g && by !== 'text') parts.push(`genre:"${g}"`);
+  return parts.filter(Boolean).join(' ');
 }
 
 // Spotify 검색은 offset + limit이 1000을 넘을 수 없다.

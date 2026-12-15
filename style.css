@@ -128,3 +128,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .lookupResult .chips { margin-top: 6px; }
 .lookupResult .msg { margin: 0; font-size: 14px; color: var(--mute); }
 .lookupResult .msg.err { color: var(--err); }
+.byMode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.byMode > span { font-size: 13px; color: var(--mute); margin-right: 4px; }
+.byMode label { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 14px; }
+.byMode label:has(input:checked) { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.byMode input { width: 16px; min-height: 16px; margin: 0; accent-color: var(--accent); }
