@@ -43,6 +43,9 @@ export const LABEL_SETS = [
 ];
 export const LABEL_PRESETS = LABEL_GROUPS.flatMap(([, , labels]) => labels);
 
+// 옛 음반 재발매와 함께 신보도 많이 내는 레이블. 연도를 자를 때는 원곡 연도 증거(저작권 줄)가 있어야 통과.
+export const LABEL_NEW_RELEASES = new Set(['Big Crown Records', 'Luaka Bop']);
+
 // 이름이 흔해서 레이블 칸만으로는 구분이 안 되는 레이블: 저작권 줄(또는 레이블 칸)에 모회사 이름이 있어야 인정한다.
 // 예: 'Kent'는 개인 아티스트도 레이블 이름으로 쓴다 → Ace Records의 Kent만 통과.
 export const LABEL_OWNERS = { Kent: 'Ace' };

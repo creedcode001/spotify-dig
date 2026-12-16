@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_GENRE, buildQuery, matchesLanguage, normalizeRange, pickOffset, pickYear } from '../src/dig.js';
+import { NO_GENRE, buildQuery, reissueYearOk, matchesLanguage, normalizeRange, pickOffset, pickYear } from '../src/dig.js';
 import { findRandomTrack } from '../src/generate.js';
 
 const seq = (...values) => {
@@ -296,4 +296,29 @@ test('무작위 곡: soul + 장르 없음은 둘을 번갈아 쓴다', async () 
     seen.add(r.genre);
   }
   assert.deepEqual([...seen].sort(), [NO_GENRE, 'soul'].sort());
+});
+
+test('재발매 연도 판단: 원곡 연도 짐작 → 발매일 → 늦으면 재발매로 통과(신보 레이블은 제외)', () => {
+  const range = { from: 1950, to: 2000 };
+  assert.equal(reissueYearOk({ hint: 1968, released: 2015, range }), true);
+  assert.equal(reissueYearOk({ hint: 2005, released: 2015, range }), false);
+  assert.equal(reissueYearOk({ hint: null, released: 1972, range }), true);
+  assert.equal(reissueYearOk({ hint: null, released: 1940, range }), false);
+  assert.equal(reissueYearOk({ hint: null, released: 2015, range }), true); // Royal Jesters (Numero 2015)
+  assert.equal(reissueYearOk({ hint: null, released: 2015, range, newLabel: true }), false);
+});
+
+test('무작위 곡: 재발매 차례에는 연도 없이 레이블로 찾고, 원곡 연도 확인을 거친다', async () => {
+  const queries = [];
+  let checked = 0;
+  const r = await findRandomTrack(
+    { range: { from: 1960, to: 2000 }, genres: [], lang: 'any', reissue: { labels: ['Numero Group'], share: 1 } },
+    async (q) => { queries.push(q); return { total: 1, items: [{ id: 'rj', name: 'Take Me', artists: [{ id: 'a', name: 'Royal Jesters' }], album: { id: 'al', release_date: '2015' } }] }; },
+    { emptyYears: new Map(), verifyReissueYear: async () => { checked++; return true; } },
+  );
+  assert.equal(r.track.id, 'rj');
+  assert.equal(r.label, 'Numero Group');
+  assert.equal(r.reissue, true);
+  assert.ok(queries[0].includes('label:"Numero Group"') && !queries[0].includes('year:'), queries[0]);
+  assert.equal(checked, 1);
 });

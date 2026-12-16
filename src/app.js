@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, NO_GENRE, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=30';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=30';
-import { findRandomTrack } from './generate.js?v=30';
-import * as sp from './spotify.js?v=30';
+import { LANGUAGES, NO_GENRE, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, reissueYearOk, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=31';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_NEW_RELEASES, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=31';
+import { findRandomTrack } from './generate.js?v=31';
+import * as sp from './spotify.js?v=31';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -22,7 +22,7 @@ const MARKETS = [
   ['AR', '아르헨티나'], ['NG', '나이지리아'], ['TR', '튀르키예'], ['IN', '인도'], ['TW', '대만'], ['HK', '홍콩'],
 ];
 
-const state = { genreMode: 'tag', labels: [], labelYear: false, ...load('dig.filters', { from: '', to: '', genres: [], lang: 'any', market: '' }) };
+const state = { genreMode: 'tag', labels: [], labelYear: false, reissueMix: true, ...load('dig.filters', { from: '', to: '', genres: [], lang: 'any', market: '' }) };
 
 function renderOptions() {
   $('yearFrom').max = $('yearTo').max = NOW;
@@ -167,6 +167,7 @@ function syncInputs() {
   $('market').value = state.market;
   for (const r of document.querySelectorAll('input[name=by]')) r.checked = r.value === state.genreMode;
   $('labelYear').checked = state.labelYear;
+  $('reissueMix').checked = state.reissueMix;
   renderGenres();
   renderLabels();
 }
@@ -350,6 +351,10 @@ function bindFilters() {
   });
   $('labelYear').addEventListener('change', () => {
     state.labelYear = $('labelYear').checked;
+    save('dig.filters', state);
+  });
+  $('reissueMix').addEventListener('change', () => {
+    state.reissueMix = $('reissueMix').checked;
     save('dig.filters', state);
   });
   const onGenreClick = (e) => {
@@ -1097,22 +1102,45 @@ const setStatus = (text, kind = '') => {
   $('status').className = `status ${kind}`;
 };
 
-// 레이블로 찾은 곡의 앨범 레이블을 실제로 확인 (같은 앨범은 다시 안 물어보게 기억)
-const albumLabelCache = new Map();
-async function verifyLabel(track, label) {
+// 앨범 정보 (같은 앨범은 다시 안 물어보게 기억). 확인이 안 되면 null
+const albumCache = new Map();
+async function albumOf(track) {
   const id = track.album?.id;
-  if (!id) return true;
-  if (!albumLabelCache.has(id)) {
+  if (!id) return null;
+  if (!albumCache.has(id)) {
     try {
-      albumLabelCache.set(id, await sp.getAlbum(id));
+      albumCache.set(id, await sp.getAlbum(id));
     } catch (err) {
       if (err.status === 401 || err.status === 403) throw err;
-      return false; // 확인이 안 되면 엉뚱한 곡보다는 다른 후보를 고른다
+      return null;
     }
   }
-  const owner = LABEL_OWNERS[label] ?? LABEL_OWNERS[Object.keys(labelChecks).find((k) => labelChecks[k]?.use === label)];
-  return labelMatches(albumLabelCache.get(id), label, owner);
+  return albumCache.get(id);
 }
+// '이름 확인'으로 표기가 바뀐 레이블은 목록에 적힌 원래 이름으로 되돌린다
+const listName = (label) => (LABEL_PRESETS.includes(label) ? label : Object.keys(labelChecks).find((k) => labelChecks[k]?.use === label) ?? label);
+
+// 레이블로 찾은 곡의 앨범 레이블을 실제로 확인
+async function verifyLabel(track, label) {
+  if (!track.album?.id) return true;
+  const album = await albumOf(track);
+  if (!album) return false; // 확인이 안 되면 엉뚱한 곡보다는 다른 후보를 고른다
+  return labelMatches(album, label, LABEL_OWNERS[listName(label)]);
+}
+
+// 재발매 레이블에서 뽑은 곡의 원곡 연도가 범위 안인지 (저작권 줄의 옛 연도 → 발매일 순으로 판단)
+async function verifyReissueYear(track, label, range) {
+  const album = await albumOf(track);
+  if (!album) return false;
+  const releaseDate = album.release_date ?? track.album?.release_date;
+  const hint = originalYearHint((album.copyrights ?? []).map((c) => c.text), releaseDate);
+  const released = Number.parseInt(String(releaseDate ?? '').slice(0, 4), 10);
+  return reissueYearOk({ hint, released, range, newLabel: LABEL_NEW_RELEASES.has(listName(label)) });
+}
+
+// 재발매 섞기에 쓸 레이블: 목록 레이블을 실제 Spotify 표기로 ('이름 확인'에서 0곡이면 뺀다)
+const reissueLabels = () => LABEL_PRESETS.filter((l) => labelChecks[l]?.count !== 0).map((l) => labelChecks[l]?.use ?? l);
+const REISSUE_SHARE = 1 / 3;
 
 // '장르 없음' 확인: 곡의 아티스트가 모두 장르 이름표가 없는지 (아티스트별로 기억해서 다시 안 물어봄)
 const artistGenreCache = new Map(); // id → 장르 배열
@@ -1155,7 +1183,11 @@ async function dig(e) {
   const range = normalizeRange($('yearFrom').value, $('yearTo').value);
   try {
     const found = await findRandomTrack(
-      { range, genres: state.genres, genreMode: state.genreMode, labels: state.labels, labelYear: state.labelYear, lang: $('lang').value, market: $('market').value || undefined },
+      {
+        range, genres: state.genres, genreMode: state.genreMode, labels: state.labels, labelYear: state.labelYear, lang: $('lang').value, market: $('market').value || undefined,
+        // 연도를 잘랐을 때만: 재발매 음반은 발매일이 재발매 날짜라 연도 검색에서 빠지므로 따로 섞는다
+        reissue: state.reissueMix && range.to < NOW ? { labels: reissueLabels(), share: REISSUE_SHARE } : null,
+      },
       sp.searchTracks,
       {
         limit: sp.SEARCH_LIMIT,
@@ -1164,6 +1196,7 @@ async function dig(e) {
         recent: recentKeys(history.slice(0, RECENT)),
         verifyLabel,
         checkNoGenre,
+        verifyReissueYear,
         onAttempt: () => setStatus('찾는 중…'),
       },
     );
