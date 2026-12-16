@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <header class="top">
@@ -38,6 +38,7 @@
           <button id="genreAdd" type="button">추가</button>
         </div>
         <datalist id="genreList"></datalist>
+        <div id="noGenreChip" class="chips"></div>
         <details>
           <summary>목록에서 고르기</summary>
           <div id="genreGroups"></div>
@@ -51,7 +52,8 @@
         <p class="hint">여러 개 고르면 뽑을 때마다 그중 하나로 찾아요. 비워 두면 장르 상관없음.<br>
           <b>이름표</b>: Spotify가 아티스트에 붙인 장르로 찾아요. 정확하지만 이름표 없는 무명 음반은 안 나와요.<br>
           <b>글자</b>: 곡·앨범·아티스트 이름에 그 단어가 든 것을 찾아요("Gospel Sounds of…" 같은 음반). 이름표가 없어도 나와요.<br>
-          <b>섞어서</b>: 뽑을 때마다 둘 중 하나로 찾아요.</p>
+          <b>섞어서</b>: 뽑을 때마다 둘 중 하나로 찾아요.<br>
+          <b>장르 없음</b>: 아티스트에 장르 이름표가 하나도 없는 곡(예: Ghost Town 원곡 Royal Jesters). 혼자 고르면 '이름표 붙은 곡은 빼고 무작위', soul과 함께 고르면 둘을 번갈아 뽑아요. 아티스트를 한 번씩 확인해서 조금 느려요.</p>
       </fieldset>
 
       <fieldset>
@@ -192,7 +194,7 @@
     <button id="historyMore" type="button" class="ghost more" hidden></button>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">29</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">30</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -219,6 +221,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=29"></script>
+<script type="module" src="src/app.js?v=30"></script>
 </body>
 </html>

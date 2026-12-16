@@ -172,3 +172,5 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .mdel { min-height: 32px; width: 28px; padding: 0; border: 0; background: none; color: var(--mute); font-weight: 400; }
 .mdel:hover { color: var(--err); }
 .memo { flex: 1 1 200px; min-height: 36px; font-size: 14px; }
+.chip.nog { border-style: dashed; }
+#noGenreChip { margin-top: 8px; }

@@ -58,6 +58,10 @@ export function randomSeed(lang, rand = Math.random) {
 // by: 'tag' = Spotify 장르 이름표로 찾기(정확, 이름표 없는 아티스트는 안 나옴)
 //     'text' = 곡·앨범·아티스트 이름에 그 글자가 있는 것 찾기(이름표 없어도 나옴)
 // label: 레이블 이름(label:"..."). year가 null이면 연도 조건 없이 찾는다.
+// 장르 목록의 특별한 선택지: 아티스트에 장르 이름표가 하나도 없는 곡 (예: Ghost Town 원곡 Royal Jesters).
+// 검색으로는 거를 수 없어서, 무작위 검색 후 아티스트를 확인해 고른다.
+export const NO_GENRE = '(장르 없음)';
+
 export function buildQuery({ seed, year, genre, by = 'tag', label }) {
   const g = genre?.replaceAll('"', '');
   const parts = [seed];

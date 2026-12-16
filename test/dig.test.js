@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQuery, matchesLanguage, normalizeRange, pickOffset, pickYear } from '../src/dig.js';
+import { NO_GENRE, buildQuery, matchesLanguage, normalizeRange, pickOffset, pickYear } from '../src/dig.js';
 import { findRandomTrack } from '../src/generate.js';
 
 const seq = (...values) => {
@@ -267,4 +267,33 @@ test('레이블 확인: 흔한 이름(Kent)은 모회사(Ace)가 저작권 줄�
   assert.ok(labelMatches({ label: 'Kent', copyrights: [{ text: '℗ 2004 Ace Records Ltd' }] }, 'Kent', 'Ace'));
   assert.ok(!labelMatches({ label: 'Kent', copyrights: [{ text: '℗ 2024 Kent' }] }, 'Kent', 'Ace'));
   assert.ok(!labelMatches({ label: 'Young kentha', copyrights: [] }, 'Kent', 'Ace'));
+});
+
+test('무작위 곡: 장르 없음은 검색어에 장르를 넣지 않고, 이름표 있는 아티스트 곡은 건너뛴다', async () => {
+  const items = [
+    { id: 'tagged', name: 'A', artists: [{ id: 'pop', name: 'Pop Star' }], album: { id: 'al1', name: 'X' } },
+    { id: 'plain', name: 'B', artists: [{ id: 'jesters', name: 'Royal Jesters' }], album: { id: 'al2', name: 'Y' } },
+  ];
+  const queries = [];
+  const genresOf = { pop: ['pop'], jesters: [] };
+  for (let i = 0; i < 10; i++) {
+    const r = await findRandomTrack({ range: { from: 1968, to: 1968 }, genres: [NO_GENRE], lang: 'any' }, async (q) => {
+      queries.push(q);
+      return { total: 2, items };
+    }, { emptyYears: new Map(), checkNoGenre: async (t) => t.artists.every((a) => !genresOf[a.id].length) });
+    assert.equal(r.track.id, 'plain');
+    assert.equal(r.genre, NO_GENRE);
+  }
+  assert.ok(queries.every((q) => !q.includes('genre:') && q.includes('year:1968')), queries.join(' / '));
+});
+
+test('무작위 곡: soul + 장르 없음은 둘을 번갈아 쓴다', async () => {
+  const seen = new Set();
+  for (let i = 0; i < 30; i++) {
+    const r = await findRandomTrack({ range: { from: 1970, to: 1970 }, genres: ['soul', NO_GENRE], lang: 'any' }, async (q) => ({ total: 1, items: [{ id: 't' + i, name: 'S', artists: [{ id: 'a', name: 'A' }], album: { id: 'b' + i } }] }), {
+      emptyYears: new Map(), checkNoGenre: async () => true,
+    });
+    seen.add(r.genre);
+  }
+  assert.deepEqual([...seen].sort(), [NO_GENRE, 'soul'].sort());
 });

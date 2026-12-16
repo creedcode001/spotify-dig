@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=29';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=29';
-import { findRandomTrack } from './generate.js?v=29';
-import * as sp from './spotify.js?v=29';
+import { LANGUAGES, NO_GENRE, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=30';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=30';
+import { findRandomTrack } from './generate.js?v=30';
+import * as sp from './spotify.js?v=30';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -33,11 +33,15 @@ function renderOptions() {
   $('genreList').innerHTML = GENRE_GROUPS.flatMap(([, gs]) => gs).map((g) => `<option value="${esc(g)}">`).join('');
 }
 
+const genreName = (g) => (g === NO_GENRE ? '장르 없음' : g);
+
 function renderGenres() {
   const picked = new Set(state.genres);
   $('pickedGenres').innerHTML = state.genres.length
-    ? state.genres.map((g) => `<button type="button" class="chip on" data-g="${esc(g)}" aria-label="${esc(g)} 빼기">${esc(g)} ✕</button>`).join('')
+    ? state.genres.map((g) => `<button type="button" class="chip on${g === NO_GENRE ? ' nog' : ''}" data-g="${esc(g)}" aria-label="${esc(genreName(g))} 빼기">${esc(genreName(g))} ✕</button>`).join('')
     : '<span class="none">장르 상관없음</span>';
+  const nog = picked.has(NO_GENRE);
+  $('noGenreChip').innerHTML = `<button type="button" class="chip nog${nog ? ' on' : ''}" data-g="${esc(NO_GENRE)}" aria-pressed="${nog}">장르 없음 (이름표 없는 곡)</button>`;
   $('genreGroups').innerHTML = GENRE_GROUPS.map(([name, gs]) => `
     <div class="group"><h3>${esc(name)}</h3><div class="chips">${gs
       .map((g) => `<button type="button" class="chip${picked.has(g) ? ' on' : ''}" data-g="${esc(g)}" aria-pressed="${picked.has(g)}">${esc(g)}</button>`)
@@ -354,6 +358,7 @@ function bindFilters() {
   };
   $('pickedGenres').addEventListener('click', onGenreClick);
   $('genreGroups').addEventListener('click', onGenreClick);
+  $('noGenreChip').addEventListener('click', onGenreClick);
   const addTyped = () => {
     const g = $('genreInput').value;
     if (g.trim() && !state.genres.includes(g.trim().toLowerCase())) toggleGenre(g);
@@ -750,7 +755,7 @@ function renderHistory() {
       <li>
         <button type="button" class="item" data-i="${i}">
           ${h.image ? `<img src="${esc(h.image)}" alt="" width="48" height="48" loading="lazy">` : '<span class="noimg"></span>'}
-          <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.genre ? ` · ${h.by === 'text' ? `"${esc(h.genre)}" 글자` : esc(h.genre)}` : ''}${h.label ? ` · ${esc(h.label)}` : ''}</span></span>
+          <span class="txt"><b>${esc(h.name)}</b><span>${esc(h.artists)} · ${esc(h.released.slice(0, 4))}${h.genre ? ` · ${h.by === 'text' ? `"${esc(h.genre)}" 글자` : esc(genreName(h.genre))}` : ''}${h.label ? ` · ${esc(h.label)}` : ''}</span></span>
         </button>
         <a href="${esc(h.url)}" target="_blank" rel="noopener" class="open" aria-label="Spotify에서 열기">↗</a>
         <button type="button" class="del" data-del="${i}" aria-label="${esc(h.name)} 기록에서 지우기">✕</button>
@@ -1109,6 +1114,26 @@ async function verifyLabel(track, label) {
   return labelMatches(albumLabelCache.get(id), label, owner);
 }
 
+// '장르 없음' 확인: 곡의 아티스트가 모두 장르 이름표가 없는지 (아티스트별로 기억해서 다시 안 물어봄)
+const artistGenreCache = new Map(); // id → 장르 배열
+async function checkNoGenre(track) {
+  for (const a of track.artists ?? []) {
+    if (!a.id) return false;
+    if (!artistGenreCache.has(a.id)) {
+      try {
+        const artist = await sp.getArtist(a.id);
+        if (!Array.isArray(artist?.genres)) return false; // 장르 칸이 없으면 판단할 수 없음
+        artistGenreCache.set(a.id, artist.genres);
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) throw err;
+        return false;
+      }
+    }
+    if (artistGenreCache.get(a.id).length) return false;
+  }
+  return true;
+}
+
 let digging = false;
 // 조건 패널의 뽑기 버튼과 플레이어의 '다른 곡 뽑기' 버튼을 함께 잠그고 푼다
 function setDigButtons(busy) {
@@ -1138,13 +1163,17 @@ async function dig(e) {
         // 최근 30곡의 앨범·아티스트는 되도록 피한다
         recent: recentKeys(history.slice(0, RECENT)),
         verifyLabel,
+        checkNoGenre,
         onAttempt: () => setStatus('찾는 중…'),
       },
     );
     if (!found.track) {
-      const g = [state.genres.length && `"${state.genres.join('", "')}" 장르`, state.labels.length && `"${state.labels.join('", "')}" 레이블`].filter(Boolean).join(' + ');
+      const g = [state.genres.length && `"${state.genres.map(genreName).join('", "')}" 장르`, state.labels.length && `"${state.labels.join('", "')}" 레이블`].filter(Boolean).join(' + ');
       const gx = g ? `${g}로 ` : '';
-      const msg = found.stats.filtered
+      const onlyNoGenre = state.genres.length === 1 && state.genres[0] === NO_GENRE;
+      const msg = found.stats.filtered && onlyNoGenre
+        ? '이번엔 장르 이름표 없는 곡을 못 찾았어요. 한 번 더 눌러 보세요 (언어 조건이 있으면 "상관없음"으로 바꾸면 잘 나와요).'
+        : found.stats.filtered
         ? `${gx}검색은 되지만, 고른 언어에 맞는 곡이 없어요. 언어를 "상관없음"으로 바꿔 보세요.`
         : `Spotify에 ${gx}찾은 ${range.from}~${range.to}년 곡이 하나도 없어요. 장르·레이블 이름 철자를 확인하세요 (Spotify 표기와 같아야 해요).`;
       setStatus(msg, 'err');
