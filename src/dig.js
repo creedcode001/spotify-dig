@@ -201,19 +201,6 @@ export function originalYearHint(copyrightTexts, releaseDate) {
   return years.length ? Math.min(...years) : null;
 }
 
-// 재발매 레이블에서 뽑은 곡이 연도 범위에 맞는지. 발매일은 재발매 날짜라서 이렇게 판단한다.
-// 1) 저작권 줄에 발매일보다 이른 연도가 있으면(=원곡 연도 짐작) 그 연도로 판단
-// 2) 없으면 발매일이 범위 안이면 통과, 범위보다 이르면 탈락
-// 3) 발매일이 범위보다 늦으면 재발매로 보고 통과. 단 신보를 많이 내는 레이블(newLabel)은 증거가 없으니 탈락
-export function reissueYearOk({ hint, released, range, newLabel = false }) {
-  const inRange = (y) => y >= range.from && y <= range.to;
-  if (hint != null) return inRange(hint);
-  if (!Number.isFinite(released)) return !newLabel;
-  if (inRange(released)) return true;
-  if (released < range.from) return false;
-  return !newLabel;
-}
-
 // 다른 사이트에서 찾을 검색어: 첫 아티스트 + 곡 제목(리마스터·버전 표기는 뺀다).
 // 예: "Move On Up - 2004 Remaster" → "Curtis Mayfield Move On Up"
 export function searchTerms(artists, title) {

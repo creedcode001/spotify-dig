@@ -1,6 +1,6 @@
 // 조건에 맞는 무작위 곡 하나 찾기.
 // search 함수를 인자로 받아서, 테스트에서는 가짜 검색으로 돌려볼 수 있다.
-import { NO_GENRE, buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=32';
+import { NO_GENRE, buildQuery, matchesLanguage, pick, pickOffset, pickYear, randomSeed } from './dig.js?v=33';
 
 // 연도를 하나씩 뽑아 찾는 횟수. 이 안에 못 찾으면 범위 전체로 한 번에 검색한다.
 export const YEAR_ATTEMPTS = 8;
@@ -32,16 +32,14 @@ function pickByAlbum(tracks, rand) {
 }
 
 /**
- * @param {object} opts  { range: {from,to}, genres: string[], lang, market,
- *                        reissue: { labels: string[], share } | null  — 연도 조건 대신 재발매 레이블에서 뽑는 비율 }
+ * @param {object} opts  { range: {from,to}, genres: string[], lang, market }
  * @param {Function} search  (q, {offset, market}) => Promise<{ total, items }>
  * @param {object} ctx  { limit, seen: Set<id>, recent: { albums: Set, artists: Set }, rand, onAttempt(info), emptyYears: Map,
- *                        verifyLabel(track, label) => Promise<boolean>, checkNoGenre(track) => Promise<boolean>,
- *                        verifyReissueYear(track, label, range) => Promise<boolean> }
+ *                        verifyLabel(track, label) => Promise<boolean>, checkNoGenre(track) => Promise<boolean> }
  * @returns {Promise<{ track, query, genre } | { track: null, tried: string[], stats: {empty, filtered} }>}
  */
 export async function findRandomTrack(opts, search, ctx = {}) {
-  const { limit = 10, seen = new Set(), recent = {}, rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears, verifyLabel = null, checkNoGenre = null, verifyReissueYear = null } = ctx;
+  const { limit = 10, seen = new Set(), recent = {}, rand = Math.random, onAttempt = () => {}, emptyYears = sharedEmptyYears, verifyLabel = null, checkNoGenre = null } = ctx;
   // label: 검색은 이름에 그 단어가 든 다른 레이블도 걸린다("Kent" → "Kent Music Group" 등).
   // 그래서 레이블로 찾은 곡은 앨범의 실제 레이블을 확인하고, 다르면 그 앨범은 버린다.
   const badAlbums = new Set();
@@ -68,15 +66,14 @@ export async function findRandomTrack(opts, search, ctx = {}) {
     return pickByAlbum(fresh, rand);
   }
 
-  // 검색만으로는 알 수 없는 조건 확인. need: { label, noGenre, reissue }
-  // label: 앨범의 실제 레이블 / noGenre: 아티스트 모두 장르 이름표가 없음 / reissue: 원곡 연도가 범위 안
+  // 검색만으로는 알 수 없는 조건 확인. need: { label, noGenre }
+  // label: 앨범의 실제 레이블 / noGenre: 아티스트 모두 장르 이름표가 없음
   async function passes(t, need) {
     if (need.label && verifyLabel && !(await verifyLabel(t, need.label))) return false;
-    if (need.reissue && verifyReissueYear && !(await verifyReissueYear(t, need.label, opts.range))) return false;
     if (need.noGenre && checkNoGenre && !(await checkNoGenre(t))) return false;
     return true;
   }
-  const needsCheck = (need) => Boolean((need.label && verifyLabel) || (need.reissue && verifyReissueYear) || (need.noGenre && checkNoGenre));
+  const needsCheck = (need) => Boolean((need.label && verifyLabel) || (need.noGenre && checkNoGenre));
 
   // 확인까지 통과한 후보 고르기. 레이블은 앨범 단위로 틀리므로 그 앨범을 버리고,
   // 장르 없음은 아티스트 단위라 그 곡만 버린다.
@@ -137,10 +134,8 @@ export async function findRandomTrack(opts, search, ctx = {}) {
   for (let attempt = 1; attempt <= YEAR_ATTEMPTS; attempt++) {
     const genre = pick(genres, rand);
     const by = pickBy(rand);
-    // 재발매 차례: 레이블을 직접 고르지 않았을 때, 정한 비율만큼 연도 조건 대신 재발매 레이블에서 뽑는다
-    const reissue = Boolean(opts.reissue?.labels?.length && !opts.labels?.length && rand() < opts.reissue.share);
-    const label = reissue ? pick(opts.reissue.labels, rand) : pick(labels, rand);
-    const useYear = !reissue && yearFor(label);
+    const label = pick(labels, rand);
+    const useYear = yearFor(label);
     const key = `${genre ?? ''}|${by}|${label ?? ''}|${opts.market ?? ''}`;
     if (!emptyYears.has(key)) emptyYears.set(key, new Set());
     const empties = emptyYears.get(key);
@@ -148,7 +143,7 @@ export async function findRandomTrack(opts, search, ctx = {}) {
     if (useYear && year == null) continue; // 이 조건은 범위 안 모든 해가 비어 있음
 
     const qGenre = queryGenre(genre);
-    const need = { label, noGenre: genre === NO_GENRE, reissue };
+    const need = { label, noGenre: genre === NO_GENRE };
     const q0 = { year, genre: qGenre, by, label };
     const plain = buildQuery({ seed: '', ...q0 });
     // 검색은 앞쪽 일부까지만 볼 수 있다. 결과가 많을 만한 검색(장르 없음, 레이블만)은
@@ -157,7 +152,7 @@ export async function findRandomTrack(opts, search, ctx = {}) {
     const queries = seeded ? [buildQuery({ seed: randomSeed(opts.lang, rand), ...q0 }), plain] : [plain];
     for (const q of queries) {
       const r = await tryQuery(q, { need });
-      if (r.track) return { track: r.track, query: q, genre, by: qGenre ? by : null, label, reissue };
+      if (r.track) return { track: r.track, query: q, genre, by: qGenre ? by : null, label };
       if (!r.empty) break; // 결과는 있었지만 걸러짐 → 다른 연도로
       if (q === plain && useYear) empties.add(year); // 글자 없이도 0개 → 이 해는 다시 뽑지 않음
     }

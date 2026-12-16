@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
 <header class="top">
@@ -27,10 +27,7 @@
           <label>까지 <input id="yearTo" type="number" inputmode="numeric" min="1900" placeholder="올해"></label>
         </div>
         <div id="yearPresets" class="chips"></div>
-        <label class="auto"><input id="reissueMix" type="checkbox"> 재발매 음반도 섞기 (원곡 연도로 판단)</label>
-        <p class="hint">범위 안에서 매번 연도 하나를 고르게 뽑아요. 옛날 곡이 최근 곡에 묻히지 않게 하려는 거예요.<br>
-          재발매 음반은 발매일이 재발매 날짜(예: 60년대 곡이 2015년)라 연도 검색에서 빠져요. 이걸 켜면 '까지'를 올해보다 앞으로 정했을 때,
-          세 번에 한 번꼴로 재발매 레이블 목록에서 연도 조건 없이 뽑고, 저작권 줄의 옛 연도(없으면 발매일)로 범위에 맞는지 확인해요.</p>
+        <p class="hint">범위 안에서 매번 연도 하나를 고르게 뽑아요. 옛날 곡이 최근 곡에 묻히지 않게 하려는 거예요.</p>
       </fieldset>
 
       <fieldset>
@@ -202,7 +199,7 @@
     <button id="historyMore" type="button" class="ghost more" hidden></button>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">32</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">33</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -229,6 +226,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=32"></script>
+<script type="module" src="src/app.js?v=33"></script>
 </body>
 </html>
