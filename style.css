@@ -174,3 +174,5 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .memo { flex: 1 1 200px; min-height: 36px; font-size: 14px; }
 .chip.nog { border-style: dashed; }
 #noGenreChip { margin-top: 8px; }
+.phoneHelp { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 12px; font-size: 14px; }
+.phoneHelp p { margin: 0 0 8px; }

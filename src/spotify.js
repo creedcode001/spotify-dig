@@ -186,7 +186,7 @@ async function api(path, params = {}, init = {}, retried = false) {
   const json = await res.json().catch(() => ({}));
   const msg = json.error?.message || res.statusText;
   if (json.error?.reason === 'NO_ACTIVE_DEVICE' || (res.status === 404 && path.startsWith('/me/player'))) {
-    throw new SpotifyError('재생할 장치를 못 찾았어요. 노트북이나 휴대폰에서 Spotify 앱을 켜고 "장치 새로고침"을 누르세요.', 404);
+    throw new SpotifyError('재생할 장치를 못 찾았어요. 노트북이나 폰에서 Spotify 앱을 켜고 "장치 새로고침"을 누르세요. 폰은 앱이 오래 쉬면 목록에서 빠져요 — 앱을 한 번 열었다 돌아오세요.', 404);
   }
   if (json.error?.reason === 'PREMIUM_REQUIRED') throw new SpotifyError('앱으로 재생하려면 Spotify 프리미엄 계정이 필요해요.', 403);
   if (res.status === 403) throw new SpotifyError(`Spotify가 거절했어요: ${msg} (앱 주인 계정이 프리미엄인지, 사용자 등록이 됐는지 확인)`, 403);

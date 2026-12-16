@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 <header class="top">
@@ -142,7 +142,12 @@
         <label>재생 장치 <select id="device"><option value="">장치를 불러오세요</option></select></label>
         <button id="refreshDevices" type="button" class="ghost">장치 새로고침</button>
       </div>
-      <p id="appHint" class="hint">노트북이나 휴대폰에서 Spotify 앱을 켜 두고 "장치 새로고침"을 누르세요. 프리미엄 계정이 필요해요.</p>
+      <p id="appHint" class="hint">노트북이나 휴대폰에서 Spotify 앱을 켜 두고 "장치 새로고침"을 누르세요. 프리미엄 계정이 필요해요.
+        폰으로 들으려면 폰의 Spotify 앱을 한 번 열어 두면 목록에 나와요(이 페이지는 노트북에서 열어도 돼요).</p>
+      <div id="phoneHelp" class="phoneHelp" hidden>
+        <p>이 폰이 아직 장치 목록에 없어요. 아래 버튼으로 Spotify 앱을 열었다가 이 페이지로 돌아오면 자동으로 찾아요.</p>
+        <a class="btn" href="spotify:">이 폰의 Spotify 앱 열기</a>
+      </div>
       <button id="relogin" type="button" hidden>앱 재생 권한 받기 (다시 로그인)</button>
     </div>
 
@@ -197,7 +202,7 @@
     <button id="historyMore" type="button" class="ghost more" hidden></button>
   </section>
 </main>
-<footer class="foot">버전 <span id="version">31</span> · 화면이 이상하면 새로고침하세요</footer>
+<footer class="foot">버전 <span id="version">32</span> · 화면이 이상하면 새로고침하세요</footer>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -224,6 +229,6 @@
   window.onSpotifyIframeApiReady = (api) => { window.spotifyIframeApi = api; dispatchEvent(new Event('spotify-iframe-ready')); };
 </script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
-<script type="module" src="src/app.js?v=31"></script>
+<script type="module" src="src/app.js?v=32"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 // 화면 동작. 로직은 dig.js / generate.js, Spotify 통신은 spotify.js에 있다.
-import { LANGUAGES, NO_GENRE, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, reissueYearOk, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=31';
-import { GENRE_GROUPS, LABEL_GROUPS, LABEL_NEW_RELEASES, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=31';
-import { findRandomTrack } from './generate.js?v=31';
-import * as sp from './spotify.js?v=31';
+import { LANGUAGES, NO_GENRE, externalSearchLinks, labelFromCopyright, labelMatches, labelVariants, normalizeRange, originalYearHint, reissueYearOk, parseSpotifyLink, searchTerms, thisYear } from './dig.js?v=32';
+import { GENRE_GROUPS, LABEL_GROUPS, LABEL_NEW_RELEASES, LABEL_OWNERS, LABEL_PRESETS, LABEL_SETS } from './genres.js?v=32';
+import { findRandomTrack } from './generate.js?v=32';
+import * as sp from './spotify.js?v=32';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -433,6 +433,8 @@ const fmt = (ms) => {
   const t = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
+// 이 페이지를 폰(또는 태블릿) 브라우저로 열었는지
+const IS_PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 const DEVICE_TYPES = { Computer: '컴퓨터', Smartphone: '휴대폰', Tablet: '태블릿', Speaker: '스피커', TV: 'TV' };
 const activeDevice = () => pb?.device?.id || deviceId;
 
@@ -461,10 +463,14 @@ async function loadDevices() {
     $('device').innerHTML = ds.length
       ? ds.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} (${esc(DEVICE_TYPES[d.type] ?? d.type)})${d.is_active ? ' · 사용 중' : ''}</option>`).join('')
       : '<option value="">켜진 Spotify 앱이 없어요</option>';
-    const keep = ds.find((d) => d.id === deviceId) ?? ds.find((d) => d.is_active) ?? ds[0];
+    // 고른 적 있는 장치 → (폰에서 열었으면) 폰 → 지금 재생 중인 장치 → 첫 장치
+    const phone = IS_PHONE ? ds.find((d) => d.type === 'Smartphone') : null;
+    const keep = ds.find((d) => d.id === deviceId) ?? phone ?? ds.find((d) => d.is_active) ?? ds[0];
     deviceId = keep?.id ?? '';
     $('device').value = deviceId;
     save('dig.device', deviceId);
+    // 폰에서 열었는데 폰이 목록에 없으면: Spotify 앱을 한 번 열어야 장치로 잡힌다
+    $('phoneHelp').hidden = !IS_PHONE || ds.some((d) => d.type === 'Smartphone');
   } catch (err) {
     setStatus(err.message, 'err');
   }
@@ -595,7 +601,12 @@ function bindRemote() {
     if (!pb) return tick();
     jump(($('rSeek').value / 1000) * pb.item.duration_ms - position());
   });
-  document.addEventListener('visibilitychange', () => !document.hidden && poll());
+  // Spotify 앱에 다녀오면(폰) 장치 목록과 재생 상태를 다시 확인
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    poll();
+    if (mode === 'app' && sp.canControlPlayer()) loadDevices();
+  });
 }
 
 // ---- 재생목록에 담기 ----
